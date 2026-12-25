@@ -1,10 +1,10 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
-export async function analyzeAudioBlob(blob, filename, saTonic, useHpss = false) {
+export async function analyzeAudio(audioBlob, tonic = "C#", filterDrums = true) {
   const formData = new FormData();
-  formData.append("file", blob, filename);
-  formData.append("sa_tonic", saTonic);
-  formData.append("use_hpss", String(useHpss));
+  formData.append("file", audioBlob, audioBlob.name || "capture.webm");
+  formData.append("tonic", tonic);
+  formData.append("filter_drums", String(filterDrums));
 
   const res = await fetch(`${API_BASE}/api/analyze`, {
     method: "POST",
@@ -12,31 +12,37 @@ export async function analyzeAudioBlob(blob, filename, saTonic, useHpss = false)
   });
 
   if (!res.ok) {
-    throw new Error(`Analyze failed: ${res.status}`);
+    const errText = await res.text();
+    throw new Error(`Analyze failed (${res.status}): ${errText}`);
   }
+
   return res.json();
 }
 
-export async function exportSargamPdf(songTitle, saTonic, notes) {
+export async function exportPdf(notes, title = "SwaraLipi Transcription", tonic = "C#", script = "roman") {
   const res = await fetch(`${API_BASE}/api/export-pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      song_title: songTitle,
-      sa_tonic: saTonic,
+      title,
+      tonic,
+      script,
       notes,
     }),
   });
 
   if (!res.ok) {
-    throw new Error(`PDF export failed: ${res.status}`);
+    const errText = await res.text();
+    throw new Error(`PDF export failed (${res.status}): ${errText}`);
   }
 
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${songTitle || "sargam"}.pdf`;
+  a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "swaralipi"}.pdf`;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   URL.revokeObjectURL(url);
 }
