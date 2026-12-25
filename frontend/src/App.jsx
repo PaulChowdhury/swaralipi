@@ -145,7 +145,7 @@ export default function App() {
   const [tonic, setTonic] = useState("C#");
   const [autoDetectSa, setAutoDetectSa] = useState(true);
   const [leadIsolation, setLeadIsolation] = useState(true);
-  const [smoothingMs, setSmoothingMs] = useState(100);
+  const [smoothingMs, setSmoothingMs] = useState(180);
 
   const [songTitle, setSongTitle] = useState("Raag Yaman — Alaap Phrase");
   const [subtitleMeta, setSubtitleMeta] = useState("Likely Raga: Yaman · Kalyan Thaat");
@@ -154,6 +154,7 @@ export default function App() {
 
   const [status, setStatus] = useState("Ready"); // Ready | Listening | Analyzing | Error
   const [isRecording, setIsRecording] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -161,6 +162,8 @@ export default function App() {
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const fileInputRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const playTimerRef = useRef(null);
 
   useEffect(() => {
     if (status !== "Analyzing") {
@@ -171,8 +174,78 @@ export default function App() {
     return () => clearInterval(id);
   }, [status]);
 
+  // Clean up playback timer if component unmounts
+  useEffect(() => {
+    return () => {
+      if (playTimerRef.current) clearTimeout(playTimerRef.current);
+    };
+  }, []);
+
   const activeNote = notes[selectedIdx] || notes[0] || { swara: "Ga", hz: 348.8, cents: -2, octave: 0 };
   const hasRealTimestamps = useMemo(() => notes.some((n) => (n.time || 0) > 0), [notes]);
+
+  function stopPlayback() {
+    if (playTimerRef.current) {
+      clearTimeout(playTimerRef.current);
+      playTimerRef.current = null;
+    }
+    setIsPlaying(false);
+  }
+
+  function playSingleTone(hz, durationSec = 0.35) {
+    if (!hz || hz <= 0) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = audioCtxRef.current || new AudioCtx();
+    audioCtxRef.current = ctx;
+    if (ctx.state === "suspended") ctx.resume();
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(hz, ctx.currentTime);
+
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationSec);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + durationSec + 0.02);
+  }
+
+  function handleSelectNote(idx, note) {
+    setSelectedIdx(idx);
+    if (note?.hz > 0) {
+      playSingleTone(note.hz, 0.32);
+    }
+  }
+
+  function handlePlayNotes() {
+    if (isPlaying) {
+      stopPlayback();
+      return;
+    }
+    if (!notes.length) return;
+
+    setIsPlaying(true);
+    let i = 0;
+
+    const step = () => {
+      if (i >= notes.length) {
+        stopPlayback();
+        return;
+      }
+      const n = notes[i];
+      setSelectedIdx(i);
+      playSingleTone(n.hz, 0.36);
+      i += 1;
+      playTimerRef.current = setTimeout(step, 420);
+    };
+
+    step();
+  }
 
   // Phrase-based rows: break on time gap > 1.2s when timestamps exist, otherwise every 8 notes
   const phraseRows = useMemo(() => {
@@ -218,7 +291,7 @@ export default function App() {
     return cycles;
   }, [notes, sheetView]);
 
-  // Build SVG path for the pitch contour chart (fixed octave apostrophe stripping)
+  // Build SVG path for the pitch contour chart
   const contourPath = useMemo(() => {
     if (!notes.length) return "";
     const width = 760;
@@ -249,6 +322,7 @@ export default function App() {
   }, [notes]);
 
   async function processAudioBlob(blob, title = "Captured Recording") {
+    stopPlayback();
     setErrorMsg("");
     setStatus("Analyzing");
     try {
@@ -273,6 +347,7 @@ export default function App() {
   }
 
   async function startCapture() {
+    stopPlayback();
     if (isRecording) {
       mediaRecorderRef.current?.stop();
       setIsRecording(false);
@@ -354,6 +429,7 @@ export default function App() {
   }
 
   function handleLoadDemo(demo) {
+    stopPlayback();
     setSongTitle(demo.title);
     setSubtitleMeta(demo.subtitle);
     setTonic(demo.tonic);
@@ -602,7 +678,7 @@ export default function App() {
 
               <div className="text-right">
                 <span className="text-[11px] uppercase tracking-widest text-gray-400 border border-[#252b38] bg-[#0f1217] px-2.5 py-1 rounded-md">
-                  {isRecording ? "LISTENING" : "STANDBY"}
+                  {isPlaying ? "PLAYING" : isRecording ? "LISTENING" : "STANDBY"}
                 </span>
               </div>
             </div>
@@ -696,13 +772,27 @@ export default function App() {
                 </div>
 
                 <button
+                  onClick={handlePlayNotes}
+                  disabled={!notes.length}
+                  className={`px-3 py-1.5 rounded-md border text-xs font-semibold transition flex items-center gap-1.5 ${
+                    isPlaying
+                      ? "bg-red-500/20 border-red-500/50 text-red-300 hover:bg-red-500/30"
+                      : "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40"
+                  }`}
+                >
+                  {isPlaying ? "■ Stop" : "▶ Play"}
+                </button>
+                <button
                   onClick={handleCopy}
                   className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"
                 >
                   Copy
                 </button>
                 <button
-                  onClick={() => setNotes([])}
+                  onClick={() => {
+                    stopPlayback();
+                    setNotes([]);
+                  }}
                   className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"
                 >
                   Clear
@@ -731,7 +821,7 @@ export default function App() {
                         return (
                           <button
                             key={idx}
-                            onClick={() => setSelectedIdx(idx)}
+                            onClick={() => handleSelectNote(idx, n)}
                             className={`relative min-w-[3.25rem] px-3 h-10 rounded-lg border text-sm font-semibold transition flex flex-col items-center justify-center ${
                               isSelected
                                 ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
@@ -802,7 +892,7 @@ export default function App() {
                               return (
                                 <button
                                   key={bIdx}
-                                  onClick={() => setSelectedIdx(idx)}
+                                  onClick={() => handleSelectNote(idx, n)}
                                   className={`relative h-10 rounded-md border text-xs font-semibold transition flex flex-col items-center justify-center ${
                                     isSelected
                                       ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
