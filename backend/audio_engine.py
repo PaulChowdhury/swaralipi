@@ -106,6 +106,7 @@ def analyze_audio(
     min_note_duration_sec: float = 0.12,
     use_hpss: bool = False,
     auto_detect_sa: bool = True,
+    merge_gap_sec: float = 0.10,
 ) -> tuple[str, list[dict]]:
     """Analyze an audio file and return (detected_tonic, smoothed_swara_notes)."""
     y, sr = librosa.load(file_path, sr=22050, mono=True)
@@ -168,6 +169,21 @@ def analyze_audio(
     if len(times) > 0:
         flush(float(times[-1]))
 
+    filtered = [n for n in raw_notes if (n.end_time - n.start_time) >= min_note_duration_sec]
+
+    # Merge consecutive identical swaras separated only by a tiny glitch gap (< merge_gap_sec)
+    merged: list[SwaraNote] = []
+    for n in filtered:
+        if (
+            merged
+            and merged[-1].swara_roman == n.swara_roman
+            and (n.start_time - merged[-1].end_time) < merge_gap_sec
+        ):
+            merged[-1].end_time = n.end_time
+            merged[-1].avg_hz = round((merged[-1].avg_hz + n.avg_hz) / 2.0, 1)
+        else:
+            merged.append(n)
+
     notes = [
         {
             "swara": n.swara_roman,
@@ -179,7 +195,6 @@ def analyze_audio(
             "avgHz": n.avg_hz,
             "cents": int(round((1200.0 * np.log2(n.avg_hz / sa_hz)) % 100 - 50)) if n.avg_hz > 0 else 0,
         }
-        for n in raw_notes
-        if (n.end_time - n.start_time) >= min_note_duration_sec
+        for n in merged
     ]
     return detected_tonic, notes
