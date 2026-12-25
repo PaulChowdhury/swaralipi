@@ -252,11 +252,11 @@ export default function App() {
     setErrorMsg("");
     setStatus("Analyzing");
     try {
-      const result = await analyzeAudio(blob, tonic, leadIsolation);
+      const result = await analyzeAudio(blob, tonic, leadIsolation, smoothingMs / 1000);
       const detected = (result.notes || []).map((n) => ({
         swara: n.swara || n.note || "Sa",
-        time: n.time ?? n.timestamp ?? 0,
-        hz: n.hz ?? n.frequency ?? 0,
+        time: n.startTime ?? n.time ?? 0,
+        hz: n.avgHz ?? n.hz ?? 0,
         cents: n.cents ?? 0,
         octave: n.octave ?? 0,
       }));

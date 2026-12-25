@@ -1,10 +1,16 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
-export async function analyzeAudio(audioBlob, tonic = "C#", filterDrums = true) {
+export async function analyzeAudio(
+  audioBlob,
+  saTonic = "C#",
+  useHpss = true,
+  minNoteDuration = 0.18
+) {
   const formData = new FormData();
   formData.append("file", audioBlob, audioBlob.name || "capture.webm");
-  formData.append("tonic", tonic);
-  formData.append("filter_drums", String(filterDrums));
+  formData.append("sa_tonic", saTonic);
+  formData.append("use_hpss", String(useHpss));
+  formData.append("min_note_duration", String(minNoteDuration));
 
   const res = await fetch(`${API_BASE}/api/analyze`, {
     method: "POST",
@@ -19,17 +25,15 @@ export async function analyzeAudio(audioBlob, tonic = "C#", filterDrums = true) 
   return res.json();
 }
 
-export async function exportPdf(notes, title = "SwaraLipi Transcription", tonic = "C#", script = "roman") {
-  // Backend expects an array of strings, not objects
+export async function exportPdf(notes, songTitle = "SwaraLipi Transcription", saTonic = "C#") {
   const noteStrings = notes.map((n) => (typeof n === "string" ? n : n.swara || ""));
 
   const res = await fetch(`${API_BASE}/api/export-pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      title,
-      tonic,
-      script,
+      song_title: songTitle,
+      sa_tonic: saTonic,
       notes: noteStrings,
     }),
   });
@@ -43,7 +47,7 @@ export async function exportPdf(notes, title = "SwaraLipi Transcription", tonic 
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "swaralipi"}.pdf`;
+  a.download = `${songTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "swaralipi"}.pdf`;
   document.body.appendChild(a);
   a.click();
   a.remove();

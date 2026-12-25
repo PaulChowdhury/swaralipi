@@ -2,20 +2,20 @@ from dataclasses import dataclass
 import librosa
 import numpy as np
 
-# Map standard tonic names to their base Hz (Octave 3 / typical vocal/sitar range)
+# Map standard tonic names to their base Hz (Octave 4 / typical vocal & sitar lead range)
 TONIC_HZ_MAP = {
-    "C": 130.81,
-    "C#": 138.59,  # Kali 1
-    "D": 146.83,
-    "D#": 155.56,  # Kali 2
-    "E": 164.81,
-    "F": 174.61,
-    "F#": 185.00,  # Kali 3
-    "G": 196.00,
-    "G#": 207.65,  # Kali 4
-    "A": 220.00,
-    "A#": 233.08,  # Kali 5
-    "B": 246.94,
+    "C": 261.63,
+    "C#": 277.18,  # Kali 1
+    "D": 293.66,
+    "D#": 311.13,  # Kali 2
+    "E": 329.63,
+    "F": 349.23,
+    "F#": 369.99,  # Kali 3
+    "G": 392.00,
+    "G#": 415.30,  # Kali 4
+    "A": 440.00,
+    "A#": 466.16,  # Kali 5
+    "B": 493.88,
 }
 
 # 12 Hindustani swaras indexed by semitone offset from Sa
@@ -64,7 +64,7 @@ def analyze_audio(
     use_hpss: bool = False,
 ) -> list[dict]:
     """Analyze an audio file and return smoothed Hindustani swara notes."""
-    sa_hz = TONIC_HZ_MAP.get(sa_tonic, 138.59)
+    sa_hz = TONIC_HZ_MAP.get(sa_tonic, 277.18)
 
     y, sr = librosa.load(file_path, sr=22050, mono=True)
     if use_hpss:
@@ -104,7 +104,7 @@ def analyze_audio(
 
     for i, hz in enumerate(f0):
         t = float(times[i])
-        if np.isnan(hz) or not voiced_flag[i] or voiced_probs[i] < 0.5:
+        if np.isnan(hz) or not voiced_flag[i] or voiced_probs[i] < 0.75:
             flush(t)
             continue
 
@@ -129,6 +129,7 @@ def analyze_audio(
             "endTime": n.end_time,
             "duration": round(n.end_time - n.start_time, 2),
             "avgHz": n.avg_hz,
+            "cents": int(round((1200.0 * np.log2(n.avg_hz / sa_hz)) % 100 - 50)) if n.avg_hz > 0 else 0,
         }
         for n in raw_notes
         if (n.end_time - n.start_time) >= min_note_duration_sec
