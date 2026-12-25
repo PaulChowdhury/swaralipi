@@ -2,6 +2,8 @@ from dataclasses import dataclass
 import librosa
 import numpy as np
 
+TONIC_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
 # Map standard tonic names to their base Hz (Octave 4 / typical vocal & sitar lead range)
 TONIC_HZ_MAP = {
     "C": 261.63,
@@ -48,6 +50,47 @@ def format_swara(base: str, octave: int, script: str = "roman") -> str:
         return base
 
 
+def detect_sa(f0: np.ndarray, voiced_flag: np.ndarray, voiced_probs: np.ndarray) -> tuple[str, float]:
+    """
+    Estimate the tonic (Sa) pitch class and base Hz from voiced f0 frames.
+    Combines pitch-class duration/confidence histogram with the first stable note.
+    """
+    valid_mask = (~np.isnan(f0)) & voiced_flag & (voiced_probs >= 0.75)
+    valid_f0 = f0[valid_mask]
+    valid_probs = voiced_probs[valid_mask]
+
+    if len(valid_f0) < 5:
+        return "C#", TONIC_HZ_MAP["C#"]
+
+    # Convert Hz to continuous MIDI note numbers (C4 = 60, A4 = 69)
+    midi = 69.0 + 12.0 * np.log2(valid_f0 / 440.0)
+    pitch_classes = np.mod(np.round(midi).astype(int), 12)
+
+    # Confidence-weighted pitch class histogram
+    hist = np.zeros(12, dtype=float)
+    for pc, prob in zip(pitch_classes, valid_probs):
+        hist[pc] += float(prob)
+
+    # Slight boost for the first stable note (~first 15 valid frames)
+    opening_pc = int(np.bincount(pitch_classes[:15], minlength=12).argmax())
+    hist[opening_pc] *= 1.25
+
+    best_pc = int(np.argmax(hist))
+    detected_tonic = TONIC_NAMES[best_pc]
+
+    # Place Sa in the octave closest to the median pitch of the recording
+    median_midi = float(np.median(midi))
+    base_sa_hz = TONIC_HZ_MAP[detected_tonic]
+    sa_midi_candidates = [
+        69.0 + 12.0 * np.log2((base_sa_hz * (2 ** shift)) / 440.0)
+        for shift in (-2, -1, 0, 1)
+    ]
+    best_shift = min((-2, -1, 0, 1), key=lambda s: abs(sa_midi_candidates[s + 2] - (median_midi - 4.0)))
+    sa_hz = base_sa_hz * (2 ** best_shift)
+
+    return detected_tonic, float(sa_hz)
+
+
 def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
     """Return (semitone_index 0-11, octave_offset relative to Sa)."""
     total_cents = 1200.0 * np.log2(hz / sa_hz)
@@ -62,10 +105,9 @@ def analyze_audio(
     sa_tonic: str = "C#",
     min_note_duration_sec: float = 0.12,
     use_hpss: bool = False,
+    auto_detect_sa: bool = True,
 ) -> list[dict]:
     """Analyze an audio file and return smoothed Hindustani swara notes."""
-    sa_hz = TONIC_HZ_MAP.get(sa_tonic, 277.18)
-
     y, sr = librosa.load(file_path, sr=22050, mono=True)
     if use_hpss:
         y, _ = librosa.effects.hpss(y)
@@ -79,6 +121,11 @@ def analyze_audio(
         hop_length=512,
     )
     times = librosa.times_like(f0, sr=sr, hop_length=512)
+
+    if auto_detect_sa:
+        _, sa_hz = detect_sa(f0, voiced_flag, voiced_probs)
+    else:
+        sa_hz = TONIC_HZ_MAP.get(sa_tonic, 277.18)
 
     raw_notes: list[SwaraNote] = []
     current_key = None
