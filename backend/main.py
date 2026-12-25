@@ -45,13 +45,13 @@ async def analyze(
         tmp_path = tmp.name
 
     try:
-        notes = analyze_audio(
+        detected_tonic, notes = analyze_audio(
             file_path=tmp_path,
             sa_tonic=sa_tonic,
             min_note_duration_sec=min_note_duration,
             use_hpss=use_hpss,
         )
-        return {"sa_tonic": sa_tonic, "count": len(notes), "notes": notes}
+        return {"sa_tonic": detected_tonic, "count": len(notes), "notes": notes}
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
@@ -70,6 +70,7 @@ def export_pdf(payload: PdfExportRequest):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}.pdf"'},
     )
+
 
 # Serve the built React frontend (when running inside the single Docker container)
 static_dir = os.path.join(os.path.dirname(__file__), "static")

@@ -145,7 +145,7 @@ export default function App() {
   const [tonic, setTonic] = useState("C#");
   const [autoDetectSa, setAutoDetectSa] = useState(true);
   const [leadIsolation, setLeadIsolation] = useState(true);
-  const [smoothingMs, setSmoothingMs] = useState(180);
+  const [smoothingMs, setSmoothingMs] = useState(120);
 
   const [songTitle, setSongTitle] = useState("Raag Yaman — Alaap Phrase");
   const [subtitleMeta, setSubtitleMeta] = useState("Likely Raga: Yaman · Kalyan Thaat");
@@ -174,7 +174,6 @@ export default function App() {
     return () => clearInterval(id);
   }, [status]);
 
-  // Clean up playback timer if component unmounts
   useEffect(() => {
     return () => {
       if (playTimerRef.current) clearTimeout(playTimerRef.current);
@@ -247,7 +246,6 @@ export default function App() {
     step();
   }
 
-  // Phrase-based rows: break on time gap > 1.2s when timestamps exist, otherwise every 8 notes
   const phraseRows = useMemo(() => {
     if (!notes.length) return [];
     const rows = [];
@@ -272,7 +270,6 @@ export default function App() {
     return rows;
   }, [notes, hasRealTimestamps]);
 
-  // Taal cycles (avartans) split into vibhags
   const taalCycles = useMemo(() => {
     const cfg = TAAL_CONFIG[sheetView];
     if (!cfg || !notes.length) return [];
@@ -291,7 +288,6 @@ export default function App() {
     return cycles;
   }, [notes, sheetView]);
 
-  // Build SVG path for the pitch contour chart
   const contourPath = useMemo(() => {
     if (!notes.length) return "";
     const width = 760;
@@ -327,6 +323,10 @@ export default function App() {
     setStatus("Analyzing");
     try {
       const result = await analyzeAudio(blob, tonic, leadIsolation, smoothingMs / 1000);
+      const effectiveTonic = result.sa_tonic || tonic;
+      if (result.sa_tonic) {
+        setTonic(result.sa_tonic);
+      }
       const detected = (result.notes || []).map((n) => ({
         swara: n.swara || n.note || "Sa",
         time: n.startTime ?? n.time ?? 0,
@@ -337,7 +337,7 @@ export default function App() {
       setNotes(detected);
       setSelectedIdx(0);
       setSongTitle(title);
-      setSubtitleMeta(`Detected Tonic: ${tonic} · ${detected.length} Swaras`);
+      setSubtitleMeta(`Detected Tonic: ${effectiveTonic} · ${detected.length} Swaras`);
       setStatus("Ready");
     } catch (err) {
       console.error(err);
@@ -749,7 +749,6 @@ export default function App() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {/* Phrase / Taal View Toggle */}
                 <div className="flex rounded-md bg-[#0f1217] border border-[#252b38] p-0.5 text-[11px] font-medium">
                   {[
                     { id: "phrase", label: "Phrase" },
@@ -806,7 +805,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Phrase-Based View */}
             {sheetView === "phrase" && (
               <div className="flex flex-col gap-2.5">
                 {phraseRows.map((row, rIdx) => (
@@ -840,7 +838,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Taal Grid View (Teentaal / Keherwa / Dadra) */}
             {sheetView !== "phrase" && (
               <div className="flex flex-col gap-4">
                 {taalCycles.map((cycle) => (

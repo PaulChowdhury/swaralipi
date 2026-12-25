@@ -55,7 +55,7 @@ def detect_sa(f0: np.ndarray, voiced_flag: np.ndarray, voiced_probs: np.ndarray)
     Estimate the tonic (Sa) pitch class and base Hz from voiced f0 frames.
     Combines pitch-class duration/confidence histogram with the first stable note.
     """
-    valid_mask = (~np.isnan(f0)) & voiced_flag & (voiced_probs >= 0.75)
+    valid_mask = (~np.isnan(f0)) & voiced_flag & (voiced_probs >= 0.60)
     valid_f0 = f0[valid_mask]
     valid_probs = voiced_probs[valid_mask]
 
@@ -106,8 +106,8 @@ def analyze_audio(
     min_note_duration_sec: float = 0.12,
     use_hpss: bool = False,
     auto_detect_sa: bool = True,
-) -> list[dict]:
-    """Analyze an audio file and return smoothed Hindustani swara notes."""
+) -> tuple[str, list[dict]]:
+    """Analyze an audio file and return (detected_tonic, smoothed_swara_notes)."""
     y, sr = librosa.load(file_path, sr=22050, mono=True)
     if use_hpss:
         y, _ = librosa.effects.hpss(y)
@@ -123,8 +123,9 @@ def analyze_audio(
     times = librosa.times_like(f0, sr=sr, hop_length=512)
 
     if auto_detect_sa:
-        _, sa_hz = detect_sa(f0, voiced_flag, voiced_probs)
+        detected_tonic, sa_hz = detect_sa(f0, voiced_flag, voiced_probs)
     else:
+        detected_tonic = sa_tonic
         sa_hz = TONIC_HZ_MAP.get(sa_tonic, 277.18)
 
     raw_notes: list[SwaraNote] = []
@@ -151,7 +152,7 @@ def analyze_audio(
 
     for i, hz in enumerate(f0):
         t = float(times[i])
-        if np.isnan(hz) or not voiced_flag[i] or voiced_probs[i] < 0.75:
+        if np.isnan(hz) or not voiced_flag[i] or voiced_probs[i] < 0.60:
             flush(t)
             continue
 
@@ -167,7 +168,7 @@ def analyze_audio(
     if len(times) > 0:
         flush(float(times[-1]))
 
-    return [
+    notes = [
         {
             "swara": n.swara_roman,
             "swaraDevanagari": n.swara_devanagari,
@@ -181,3 +182,4 @@ def analyze_audio(
         for n in raw_notes
         if (n.end_time - n.start_time) >= min_note_duration_sec
     ]
+    return detected_tonic, notes
