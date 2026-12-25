@@ -48,6 +48,12 @@ const FULL_NAME_MAP = {
 
 const SWARA_INDEX = ["Sa", "re", "Re", "ga", "Ga", "Ma", "Ma'", "Pa", "dha", "Dha", "ni", "Ni"];
 
+const TAAL_CONFIG = {
+  teentaal: { label: "Teentaal (16)", beats: 16, vibhags: [4, 4, 4, 4], markers: ["×", "2", "0", "3"] },
+  keherwa: { label: "Keherwa (8)", beats: 8, vibhags: [4, 4], markers: ["×", "0"] },
+  dadra: { label: "Dadra (6)", beats: 6, vibhags: [3, 3], markers: ["×", "0"] },
+};
+
 const DEMO_TRACKS = [
   {
     id: "yaman",
@@ -63,22 +69,22 @@ const DEMO_TRACKS = [
       { swara: "Ma'", octave: 0, time: 4.5, hz: 392.0, cents: -3 },
       { swara: "Ga", octave: 0, time: 5.2, hz: 349.2, cents: 2 },
       { swara: "Re", octave: 0, time: 5.8, hz: 311.1, cents: -1 },
-      { swara: "Ni", octave: -1, time: 6.4, hz: 261.6, cents: 0 },
-      { swara: "Re", octave: 0, time: 7.2, hz: 311.1, cents: 3 },
-      { swara: "Ga", octave: 0, time: 8.1, hz: 348.8, cents: -2 },
-      { swara: "Ma'", octave: 0, time: 8.9, hz: 392.0, cents: 0 },
-      { swara: "Dha", octave: 0, time: 9.8, hz: 466.1, cents: -4 },
-      { swara: "Ni", octave: 0, time: 10.6, hz: 523.2, cents: 2 },
-      { swara: "Sa", octave: 1, time: 11.4, hz: 554.4, cents: 0 },
-      { swara: "Ni", octave: 0, time: 12.2, hz: 523.2, cents: -2 },
-      { swara: "Dha", octave: 0, time: 13.0, hz: 466.1, cents: 1 },
-      { swara: "Pa", octave: 0, time: 13.8, hz: 415.3, cents: 0 },
-      { swara: "Ma'", octave: 0, time: 14.5, hz: 392.0, cents: -3 },
-      { swara: "Ga", octave: 0, time: 15.2, hz: 349.2, cents: 2 },
-      { swara: "Re", octave: 0, time: 16.0, hz: 311.1, cents: -1 },
-      { swara: "Sa", octave: 0, time: 16.8, hz: 277.2, cents: 0 },
-      { swara: "Ni", octave: -1, time: 17.5, hz: 261.6, cents: -2 },
-      { swara: "Sa", octave: 0, time: 18.2, hz: 277.2, cents: 1 },
+      { swara: "Ni", octave: -1, time: 7.4, hz: 261.6, cents: 0 },
+      { swara: "Re", octave: 0, time: 8.2, hz: 311.1, cents: 3 },
+      { swara: "Ga", octave: 0, time: 9.1, hz: 348.8, cents: -2 },
+      { swara: "Ma'", octave: 0, time: 9.9, hz: 392.0, cents: 0 },
+      { swara: "Dha", octave: 0, time: 10.8, hz: 466.1, cents: -4 },
+      { swara: "Ni", octave: 0, time: 11.6, hz: 523.2, cents: 2 },
+      { swara: "Sa", octave: 1, time: 12.4, hz: 554.4, cents: 0 },
+      { swara: "Ni", octave: 0, time: 13.2, hz: 523.2, cents: -2 },
+      { swara: "Dha", octave: 0, time: 15.0, hz: 466.1, cents: 1 },
+      { swara: "Pa", octave: 0, time: 15.8, hz: 415.3, cents: 0 },
+      { swara: "Ma'", octave: 0, time: 16.5, hz: 392.0, cents: -3 },
+      { swara: "Ga", octave: 0, time: 17.2, hz: 349.2, cents: 2 },
+      { swara: "Re", octave: 0, time: 18.0, hz: 311.1, cents: -1 },
+      { swara: "Sa", octave: 0, time: 18.8, hz: 277.2, cents: 0 },
+      { swara: "Ni", octave: -1, time: 19.5, hz: 261.6, cents: -2 },
+      { swara: "Sa", octave: 0, time: 20.2, hz: 277.2, cents: 1 },
     ],
   },
   {
@@ -116,12 +122,13 @@ const DEMO_TRACKS = [
 ];
 
 function formatSwara(note, script) {
-  const base = (note.swara || "Sa").replace(/[.']/g, "");
-  const clean = note.swara?.endsWith("'") ? `${base}'` : base;
+  const raw = note.swara || "Sa";
+  const clean = raw.replace(/[.']/g, "");
+  const key = raw === "Ma'" ? "Ma'" : clean;
   if (script === "devanagari") {
-    return DEVANAGARI_MAP[clean] || clean;
+    return DEVANAGARI_MAP[key] || key;
   }
-  return clean;
+  return key;
 }
 
 function formatTimeMMSS(sec) {
@@ -134,6 +141,7 @@ function formatTimeMMSS(sec) {
 export default function App() {
   const [sourceMode, setSourceMode] = useState("tab"); // tab | mic | upload
   const [script, setScript] = useState("roman"); // roman | devanagari
+  const [sheetView, setSheetView] = useState("phrase"); // phrase | teentaal | keherwa | dadra
   const [tonic, setTonic] = useState("C#");
   const [autoDetectSa, setAutoDetectSa] = useState(true);
   const [leadIsolation, setLeadIsolation] = useState(true);
@@ -164,21 +172,53 @@ export default function App() {
   }, [status]);
 
   const activeNote = notes[selectedIdx] || notes[0] || { swara: "Ga", hz: 348.8, cents: -2, octave: 0 };
+  const hasRealTimestamps = useMemo(() => notes.some((n) => (n.time || 0) > 0), [notes]);
 
-  // Group notes into rows of 8 for the Sargam sheet
-  const noteRows = useMemo(() => {
+  // Phrase-based rows: break on time gap > 1.2s when timestamps exist, otherwise every 8 notes
+  const phraseRows = useMemo(() => {
+    if (!notes.length) return [];
     const rows = [];
-    for (let i = 0; i < notes.length; i += 8) {
-      rows.push({
-        startIdx: i,
-        time: notes[i]?.time ?? 0,
-        items: notes.slice(i, i + 8),
-      });
+    let current = [];
+    let startIdx = 0;
+
+    notes.forEach((n, i) => {
+      const prev = notes[i - 1];
+      const gapBreak = hasRealTimestamps && prev && n.time - prev.time > 1.2;
+      const lenBreak = current.length >= 8;
+
+      if (current.length && (gapBreak || lenBreak)) {
+        rows.push({ startIdx, time: current[0]?.time ?? 0, items: current });
+        current = [];
+        startIdx = i;
+      }
+      current.push(n);
+    });
+    if (current.length) {
+      rows.push({ startIdx, time: current[0]?.time ?? 0, items: current });
     }
     return rows;
-  }, [notes]);
+  }, [notes, hasRealTimestamps]);
 
-  // Build SVG path for the pitch contour chart
+  // Taal cycles (avartans) split into vibhags
+  const taalCycles = useMemo(() => {
+    const cfg = TAAL_CONFIG[sheetView];
+    if (!cfg || !notes.length) return [];
+    const cycles = [];
+    for (let i = 0; i < notes.length; i += cfg.beats) {
+      const slice = notes.slice(i, i + cfg.beats);
+      let cursor = 0;
+      const vibhags = cfg.vibhags.map((size, vIdx) => {
+        const items = slice.slice(cursor, cursor + size);
+        const vStart = i + cursor;
+        cursor += size;
+        return { marker: cfg.markers[vIdx], size, startIdx: vStart, items };
+      });
+      cycles.push({ cycleNum: cycles.length + 1, vibhags });
+    }
+    return cycles;
+  }, [notes, sheetView]);
+
+  // Build SVG path for the pitch contour chart (fixed octave apostrophe stripping)
   const contourPath = useMemo(() => {
     if (!notes.length) return "";
     const width = 760;
@@ -189,8 +229,9 @@ export default function App() {
     const usableH = height - padY * 2;
 
     const pts = notes.map((n, i) => {
-      const clean = (n.swara || "Sa").replace(/[.']/g, "");
-      const key = n.swara?.endsWith("'") ? `${clean}'` : clean;
+      const raw = n.swara || "Sa";
+      const clean = raw.replace(/[.']/g, "");
+      const key = raw === "Ma'" ? "Ma'" : clean;
       const idx = Math.max(0, SWARA_INDEX.indexOf(key));
       const x = padX + (notes.length === 1 ? usableW / 2 : (i / (notes.length - 1)) * usableW);
       const y = padY + usableH - (idx / 11) * usableH;
@@ -538,7 +579,7 @@ export default function App() {
                 </div>
                 <div>
                   <div className="text-[11px] uppercase tracking-wider text-gray-400 font-medium">
-                    {FULL_NAME_MAP[activeNote.swara] || "SWARA"}{" "}
+                    {FULL_NAME_MAP[activeNote.swara?.replace(/[.']/g, "")] || "SWARA"}{" "}
                     <span className="text-gray-500 ml-1">
                       {activeNote.octave > 0 ? "Taar (High)" : activeNote.octave < 0 ? "Mandra (Low)" : "Madhya (Mid)"}
                     </span>
@@ -622,7 +663,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Sargam Sheet */}
+          {/* Sargam Sheet: Phrase-Based + Taal Grid */}
           <div className="bg-[#13161c] border border-[#222733] rounded-xl p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -631,7 +672,29 @@ export default function App() {
                   <span className="text-amber-400">{subtitleMeta}</span> · Tonic (Sa): {tonic} · {notes.length} Swaras
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Phrase / Taal View Toggle */}
+                <div className="flex rounded-md bg-[#0f1217] border border-[#252b38] p-0.5 text-[11px] font-medium">
+                  {[
+                    { id: "phrase", label: "Phrase" },
+                    { id: "teentaal", label: "Teentaal" },
+                    { id: "keherwa", label: "Keherwa" },
+                    { id: "dadra", label: "Dadra" },
+                  ].map((v) => (
+                    <button
+                      key={v.id}
+                      onClick={() => setSheetView(v.id)}
+                      className={`px-2.5 py-1 rounded transition ${
+                        sheetView === v.id
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                          : "text-gray-400 hover:text-gray-200 border border-transparent"
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   onClick={handleCopy}
                   className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"
@@ -653,45 +716,119 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              {noteRows.map((row) => (
-                <div key={row.startIdx} className="flex items-center gap-3">
-                  <span className="text-[11px] font-mono text-gray-500 w-10 shrink-0">
-                    {formatTimeMMSS(row.time)}
-                  </span>
-                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 flex-1">
-                    {row.items.map((n, j) => {
-                      const idx = row.startIdx + j;
-                      const isSelected = idx === selectedIdx;
-                      return (
-                        <button
-                          key={idx}
-                          onClick={() => setSelectedIdx(idx)}
-                          className={`relative h-10 rounded-lg border text-sm font-semibold transition flex flex-col items-center justify-center ${
-                            isSelected
-                              ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
-                              : "bg-[#181c24] border-[#262c3a] text-gray-100 hover:border-gray-500"
-                          }`}
-                        >
-                          {n.octave > 0 && (
-                            <span className="w-1 h-1 rounded-full bg-amber-400 mb-0.5" />
-                          )}
-                          <span className="leading-none">{formatSwara(n, script)}</span>
-                          {n.octave < 0 && (
-                            <span className="w-1 h-1 rounded-full bg-amber-400 mt-0.5" />
-                          )}
-                        </button>
-                      );
-                    })}
+            {/* Phrase-Based View */}
+            {sheetView === "phrase" && (
+              <div className="flex flex-col gap-2.5">
+                {phraseRows.map((row, rIdx) => (
+                  <div key={row.startIdx} className="flex items-center gap-3">
+                    <span className="text-[11px] font-mono text-gray-500 w-10 shrink-0">
+                      {hasRealTimestamps ? formatTimeMMSS(row.time) : `P${rIdx + 1}`}
+                    </span>
+                    <div className="flex flex-wrap gap-2 flex-1">
+                      {row.items.map((n, j) => {
+                        const idx = row.startIdx + j;
+                        const isSelected = idx === selectedIdx;
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => setSelectedIdx(idx)}
+                            className={`relative min-w-[3.25rem] px-3 h-10 rounded-lg border text-sm font-semibold transition flex flex-col items-center justify-center ${
+                              isSelected
+                                ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
+                                : "bg-[#181c24] border-[#262c3a] text-gray-100 hover:border-gray-500"
+                            }`}
+                          >
+                            {n.octave > 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mb-0.5" />}
+                            <span className="leading-none">{formatSwara(n, script)}</span>
+                            {n.octave < 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mt-0.5" />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
-              {!notes.length && (
-                <div className="text-center py-8 text-xs text-gray-500">
-                  No swaras yet. Capture a browser tab, upload an audio file, or pick a demo track.
-                </div>
-              )}
-            </div>
+                ))}
+              </div>
+            )}
+
+            {/* Taal Grid View (Teentaal / Keherwa / Dadra) */}
+            {sheetView !== "phrase" && (
+              <div className="flex flex-col gap-4">
+                {taalCycles.map((cycle) => (
+                  <div
+                    key={cycle.cycleNum}
+                    className="bg-[#0f1217] border border-[#1f2430] rounded-xl p-3 flex flex-col gap-2"
+                  >
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+                      Avartan {cycle.cycleNum} · {TAAL_CONFIG[sheetView].label}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                      {cycle.vibhags.map((v, vIdx) => (
+                        <div
+                          key={vIdx}
+                          className="border-l-2 border-amber-500/40 pl-2.5 flex flex-col gap-1.5"
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-mono">
+                            <span
+                              className={
+                                v.marker === "×"
+                                  ? "text-amber-400 font-bold"
+                                  : v.marker === "0"
+                                    ? "text-emerald-400 font-semibold"
+                                    : "text-gray-400"
+                              }
+                            >
+                              {v.marker === "×" ? "× (Sam)" : v.marker === "0" ? "0 (Khali)" : `${v.marker} (Tali)`}
+                            </span>
+                            <span className="text-gray-600">{v.size} beats</span>
+                          </div>
+                          <div
+                            className="grid gap-1.5"
+                            style={{ gridTemplateColumns: `repeat(${v.size}, minmax(0, 1fr))` }}
+                          >
+                            {Array.from({ length: v.size }).map((_, bIdx) => {
+                              const n = v.items[bIdx];
+                              const idx = v.startIdx + bIdx;
+                              const isSelected = n && idx === selectedIdx;
+                              if (!n) {
+                                return (
+                                  <div
+                                    key={bIdx}
+                                    className="h-10 rounded-md border border-dashed border-[#222733] flex items-center justify-center text-gray-700 text-xs"
+                                  >
+                                    —
+                                  </div>
+                                );
+                              }
+                              return (
+                                <button
+                                  key={bIdx}
+                                  onClick={() => setSelectedIdx(idx)}
+                                  className={`relative h-10 rounded-md border text-xs font-semibold transition flex flex-col items-center justify-center ${
+                                    isSelected
+                                      ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
+                                      : "bg-[#181c24] border-[#262c3a] text-gray-100 hover:border-gray-500"
+                                  }`}
+                                >
+                                  {n.octave > 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mb-0.5" />}
+                                  <span className="leading-none">{formatSwara(n, script)}</span>
+                                  {n.octave < 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mt-0.5" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!notes.length && (
+              <div className="text-center py-8 text-xs text-gray-500">
+                No swaras yet. Capture a browser tab, upload an audio file, or pick a demo track.
+              </div>
+            )}
 
             <div className="text-[11px] text-gray-500 border-t border-[#1f2430] pt-3">
               <span className="text-gray-300">re ga dha ni</span> = Komal (Flat) ·{" "}
