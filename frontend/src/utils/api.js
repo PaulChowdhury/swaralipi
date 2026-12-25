@@ -20,6 +20,9 @@ export async function analyzeAudio(audioBlob, tonic = "C#", filterDrums = true) 
 }
 
 export async function exportPdf(notes, title = "SwaraLipi Transcription", tonic = "C#", script = "roman") {
+  // Backend expects an array of strings, not objects
+  const noteStrings = notes.map((n) => (typeof n === "string" ? n : n.swara || ""));
+
   const res = await fetch(`${API_BASE}/api/export-pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -27,7 +30,7 @@ export async function exportPdf(notes, title = "SwaraLipi Transcription", tonic 
       title,
       tonic,
       script,
-      notes,
+      notes: noteStrings,
     }),
   });
 
