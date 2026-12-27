@@ -185,7 +185,14 @@ def analyze_with_swiftf0(
         if duration >= min_note_duration_sec and avg_hz > 0:
             valid_raw_notes.append((n, duration, avg_hz))
 
-    sa_hz = _center_sa_octave(sa_hz, [avg_hz for (_, _, avg_hz) in valid_raw_notes])
+    raw_hz_list = [avg_hz for (_, _, avg_hz) in valid_raw_notes]
+    sa_hz_before = sa_hz
+    sa_hz = _center_sa_octave(sa_hz, raw_hz_list)
+    if raw_hz_list:
+        print(
+            f"[DEBUG] tonic={detected_tonic} median_hz={np.median(raw_hz_list):.1f} "
+            f"sa_before={sa_hz_before:.1f} sa_after={sa_hz:.1f} count={len(raw_hz_list)}"
+        )
 
     notes: list[dict] = []
     for n, duration, avg_hz in valid_raw_notes:
