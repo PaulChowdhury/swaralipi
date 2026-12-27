@@ -25,6 +25,8 @@ SWARA_DEVANAGARI = ["सा", "रे॒", "रे", "ग॒", "ग", "म", "�
 # Singleton so the ~14K-parameter ONNX model loads only once per worker
 _SWIFT_MODEL: SwiftF0 | None = None
 
+LAST_DEBUG: dict = {}
+
 
 def _get_swift_model() -> SwiftF0:
     global _SWIFT_MODEL
@@ -188,6 +190,14 @@ def analyze_with_swiftf0(
     raw_hz_list = [avg_hz for (_, _, avg_hz) in valid_raw_notes]
     sa_hz_before = sa_hz
     sa_hz = _center_sa_octave(sa_hz, raw_hz_list)
+    LAST_DEBUG.clear()
+    LAST_DEBUG.update({
+        "tonic": detected_tonic,
+        "sa_before": round(float(sa_hz_before), 1),
+        "sa_after": round(float(sa_hz), 1),
+        "median_hz": round(float(np.median(raw_hz_list)), 1) if raw_hz_list else 0.0,
+        "note_count": len(raw_hz_list),
+    })
     if raw_hz_list:
         print(
             f"[DEBUG] tonic={detected_tonic} median_hz={np.median(raw_hz_list):.1f} "
