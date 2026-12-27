@@ -63,6 +63,22 @@ def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
     return semitone_idx, octave
 
 
+def _center_sa_octave(sa_hz: float, pitches_hz: list[float]) -> float:
+    """Shift sa_hz by octaves so the median melody pitch sits in Madhya saptak."""
+    valid = [p for p in pitches_hz if p and np.isfinite(p) and p > 0]
+    if not valid or sa_hz <= 0:
+        return sa_hz
+
+    median_hz = float(np.median(valid))
+    # If median pitch is well below Sa (e.g., A3=220 vs A4=440), halve Sa
+    while median_hz < sa_hz * 0.75:
+        sa_hz /= 2.0
+    # If median pitch is far above Sa, double Sa
+    while median_hz > sa_hz * 1.85:
+        sa_hz *= 2.0
+    return sa_hz
+
+
 def _detect_sa_from_swiftf0(result) -> tuple[str, float]:
     """Fallback tonic estimator using SwiftF0 pitch & confidence frames."""
     pitches = np.asarray(result.pitch_hz, dtype=float)
@@ -161,16 +177,18 @@ def analyze_with_swiftf0(
     pitch_hold_ms = max(40.0, float(min_note_duration_sec) * 1000.0)
     raw_notes = segment_notes(result, pitch_hold_ms=pitch_hold_ms)
 
-    notes: list[dict] = []
+    # Filter valid notes first so octave centering uses the actual melody range
+    valid_raw_notes = []
     for n in raw_notes:
         duration = float(n.end - n.start)
-        if duration < min_note_duration_sec:
-            continue
-
         avg_hz = float(getattr(n, "pitch_hz", 0.0))
-        if avg_hz <= 0:
-            continue
+        if duration >= min_note_duration_sec and avg_hz > 0:
+            valid_raw_notes.append((n, duration, avg_hz))
 
+    sa_hz = _center_sa_octave(sa_hz, [avg_hz for (_, _, avg_hz) in valid_raw_notes])
+
+    notes: list[dict] = []
+    for n, duration, avg_hz in valid_raw_notes:
         semitone_idx, octave = hz_to_swara(avg_hz, sa_hz)
         cents = int(round(((1200.0 * np.log2(avg_hz / sa_hz)) + 50.0) % 100.0 - 50.0))
 
