@@ -1,0 +1,121 @@
+export const TONICS = [
+  { label: "C (Safed 1) · 261.63 Hz", value: "C", hz: 261.63 },
+  { label: "C# (Kali 1) · 277.18 Hz", value: "C#", hz: 277.18 },
+  { label: "D (Safed 2) · 293.66 Hz", value: "D", hz: 293.66 },
+  { label: "D# (Kali 2) · 311.13 Hz", value: "D#", hz: 311.13 },
+  { label: "E (Safed 3) · 329.63 Hz", value: "E", hz: 329.63 },
+  { label: "F (Safed 4) · 349.23 Hz", value: "F", hz: 349.23 },
+  { label: "F# (Kali 3) · 369.99 Hz", value: "F#", hz: 369.99 },
+  { label: "G (Safed 5) · 392.00 Hz", value: "G", hz: 392.0 },
+  { label: "G# (Kali 4) · 415.30 Hz", value: "G#", hz: 415.3 },
+  { label: "A (Safed 6) · 440.00 Hz", value: "A", hz: 440.0 },
+  { label: "A# (Kali 5) · 466.16 Hz", value: "A#", hz: 466.16 },
+  { label: "B (Safed 7) · 493.88 Hz", value: "B", hz: 493.88 },
+];
+
+export const DEVANAGARI_MAP = {
+  Sa: "सा",
+  re: "रे॒",
+  Re: "रे",
+  ga: "ग॒",
+  Ga: "ग",
+  Ma: "म",
+  "Ma'": "म॑",
+  Pa: "प",
+  dha: "ध॒",
+  Dha: "ध",
+  ni: "नि॒",
+  Ni: "नि",
+};
+
+export const FULL_NAME_MAP = {
+  Sa: "SHADJA",
+  re: "KOMAL RISHABH",
+  Re: "SHUDDHA RISHABH",
+  ga: "KOMAL GANDHAR",
+  Ga: "SHUDDHA GANDHAR",
+  Ma: "SHUDDHA MADHYAM",
+  "Ma'": "TIVRA MADHYAM",
+  Pa: "PANCHAM",
+  dha: "KOMAL DHAIVAT",
+  Dha: "SHUDDHA DHAIVAT",
+  ni: "KOMAL NISHAD",
+  Ni: "SHUDDHA NISHAD",
+};
+
+export const SWARA_INDEX = [
+  "Sa", "re", "Re", "ga", "Ga", "Ma", "Ma'", "Pa", "dha", "Dha", "ni", "Ni",
+];
+
+export const TAAL_CONFIG = {
+  teentaal: { label: "Teentaal (16)", beats: 16, vibhags: [4, 4, 4, 4], markers: ["×", "2", "0", "3"] },
+  keherwa: { label: "Keherwa (8)", beats: 8, vibhags: [4, 4], markers: ["×", "0"] },
+  dadra: { label: "Dadra (6)", beats: 6, vibhags: [3, 3], markers: ["×", "0"] },
+};
+
+export const DEMO_TRACKS = [
+  {
+    id: "yaman",
+    title: "Raag Yaman — Alaap Phrase",
+    subtitle: "Yaman · Kalyan Thaat · Sa = C#",
+    tonic: "C#",
+    notes: [
+      { swara: "Ni", octave: -1, time: 0.4, hz: 261.6, cents: -4 },
+      { swara: "Re", octave: 0, time: 1.2, hz: 311.1, cents: 2 },
+      { swara: "Ga", octave: 0, time: 2.0, hz: 348.8, cents: -2 },
+      { swara: "Ma'", octave: 0, time: 2.9, hz: 392.0, cents: 1 },
+      { swara: "Pa", octave: 0, time: 3.8, hz: 415.3, cents: 0 },
+      { swara: "Ma'", octave: 0, time: 4.5, hz: 392.0, cents: -3 },
+      { swara: "Ga", octave: 0, time: 5.2, hz: 349.2, cents: 2 },
+      { swara: "Re", octave: 0, time: 5.8, hz: 311.1, cents: -1 },
+      { swara: "Ni", octave: -1, time: 7.4, hz: 261.6, cents: 0 },
+      { swara: "Re", octave: 0, time: 8.2, hz: 311.1, cents: 3 },
+      { swara: "Ga", octave: 0, time: 9.1, hz: 348.8, cents: -2 },
+      { swara: "Ma'", octave: 0, time: 9.9, hz: 392.0, cents: 0 },
+      { swara: "Dha", octave: 0, time: 10.8, hz: 466.1, cents: -4 },
+      { swara: "Ni", octave: 0, time: 11.6, hz: 523.2, cents: 2 },
+      { swara: "Sa", octave: 1, time: 12.4, hz: 554.4, cents: 0 },
+      { swara: "Ni", octave: 0, time: 13.2, hz: 523.2, cents: -2 },
+      { swara: "Dha", octave: 0, time: 15.0, hz: 466.1, cents: 1 },
+      { swara: "Pa", octave: 0, time: 15.8, hz: 415.3, cents: 0 },
+      { swara: "Ma'", octave: 0, time: 16.5, hz: 392.0, cents: -3 },
+      { swara: "Ga", octave: 0, time: 17.2, hz: 349.2, cents: 2 },
+      { swara: "Re", octave: 0, time: 18.0, hz: 311.1, cents: -1 },
+      { swara: "Sa", octave: 0, time: 18.8, hz: 277.2, cents: 0 },
+      { swara: "Ni", octave: -1, time: 19.5, hz: 261.6, cents: -2 },
+      { swara: "Sa", octave: 0, time: 20.2, hz: 277.2, cents: 1 },
+    ],
+  },
+  {
+    id: "bhairavi",
+    title: "Raag Bhairavi — Bandish Line",
+    subtitle: "Bhairavi · Bhairavi Thaat · Sa = D",
+    tonic: "D",
+    notes: [
+      { swara: "Sa", octave: 0, time: 0.5, hz: 293.7, cents: 0 },
+      { swara: "re", octave: 0, time: 1.3, hz: 311.1, cents: -3 },
+      { swara: "ga", octave: 0, time: 2.1, hz: 349.2, cents: 2 },
+      { swara: "Ma", octave: 0, time: 2.9, hz: 392.0, cents: 0 },
+      { swara: "Pa", octave: 0, time: 3.7, hz: 440.0, cents: -1 },
+      { swara: "dha", octave: 0, time: 4.5, hz: 466.1, cents: 3 },
+      { swara: "ni", octave: 0, time: 5.3, hz: 523.2, cents: -2 },
+      { swara: "Sa", octave: 1, time: 6.1, hz: 587.3, cents: 0 },
+    ],
+  },
+  {
+    id: "sitar",
+    title: "Acoustic Sitar — Teen Taal Gat",
+    subtitle: "Bhimpalasi · Kafi Thaat · Sa = C",
+    tonic: "C",
+    notes: [
+      { swara: "ni", octave: -1, time: 0.3, hz: 233.1, cents: -2 },
+      { swara: "Sa", octave: 0, time: 0.9, hz: 261.6, cents: 0 },
+      { swara: "ga", octave: 0, time: 1.5, hz: 311.1, cents: 3 },
+      { swara: "Ma", octave: 0, time: 2.1, hz: 349.2, cents: -1 },
+      { swara: "Pa", octave: 0, time: 2.7, hz: 392.0, cents: 0 },
+      { swara: "ga", octave: 0, time: 3.3, hz: 311.1, cents: -2 },
+      { swara: "Ma", octave: 0, time: 3.9, hz: 349.2, cents: 1 },
+      { swara: "Re", octave: 0, time: 4.5, hz: 293.7, cents: 0 },
+    ],
+  },
+];
