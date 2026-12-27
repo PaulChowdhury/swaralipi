@@ -71,10 +71,10 @@ def _center_sa_octave(sa_hz: float, pitches_hz: list[float]) -> float:
 
     median_hz = float(np.median(valid))
     # If median pitch is well below Sa (e.g., A3=220 vs A4=440), halve Sa
-    while median_hz < sa_hz * 0.75:
+    while median_hz < sa_hz * 0.95:
         sa_hz /= 2.0
     # If median pitch is far above Sa, double Sa
-    while median_hz > sa_hz * 1.85:
+    while median_hz > sa_hz * 2.0:
         sa_hz *= 2.0
     return sa_hz
 
