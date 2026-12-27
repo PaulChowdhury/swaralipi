@@ -40,7 +40,7 @@ def format_swara(base: str, octave: int, script: str = "roman") -> str:
         if octave < 0:
             return f"{base}."
         elif octave > 0:
-            return f"{base}̇"
+            return f"{base}\u0307"
         return base
     else:
         if octave < 0:
@@ -100,7 +100,7 @@ def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
     return semitone_idx, octave
 
 
-def analyze_audio(
+def _analyze_with_pyin(
     file_path: str,
     sa_tonic: str = "C#",
     min_note_duration_sec: float = 0.12,
@@ -108,7 +108,7 @@ def analyze_audio(
     auto_detect_sa: bool = True,
     merge_gap_sec: float = 0.10,
 ) -> tuple[str, list[dict]]:
-    """Analyze an audio file and return (detected_tonic, smoothed_swara_notes)."""
+    """Fallback analyzer using librosa.pyin."""
     y, sr = librosa.load(file_path, sr=22050, mono=True)
     if use_hpss:
         y, _ = librosa.effects.hpss(y)
@@ -198,3 +198,36 @@ def analyze_audio(
         for n in merged
     ]
     return detected_tonic, notes
+
+
+def analyze_audio(
+    file_path: str,
+    sa_tonic: str = "C#",
+    min_note_duration_sec: float = 0.12,
+    use_hpss: bool = False,
+    auto_detect_sa: bool = True,
+    merge_gap_sec: float = 0.10,
+) -> tuple[str, list[dict]]:
+    """
+    Analyze an audio file using SwiftF0 (+ compiam tonic ID when installed),
+    falling back seamlessly to librosa.pyin on any import or runtime error.
+    """
+    try:
+        from hindustani_pitch import analyze_with_swiftf0
+
+        return analyze_with_swiftf0(
+            file_path=file_path,
+            sa_tonic=sa_tonic,
+            min_note_duration_sec=min_note_duration_sec,
+            auto_detect_sa=auto_detect_sa,
+        )
+    except Exception as e:
+        print(f"[SwiftF0 fallback to pyin]: {e}")
+        return _analyze_with_pyin(
+            file_path=file_path,
+            sa_tonic=sa_tonic,
+            min_note_duration_sec=min_note_duration_sec,
+            use_hpss=use_hpss,
+            auto_detect_sa=auto_detect_sa,
+            merge_gap_sec=merge_gap_sec,
+        )
