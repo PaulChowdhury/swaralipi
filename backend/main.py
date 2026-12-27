@@ -38,11 +38,14 @@ async def analyze(
     sa_tonic: str = Form("C#"),
     min_note_duration: float = Form(0.12),
     use_hpss: bool = Form(False),
+    auto_detect_sa: str = Form("true"),
 ):
     suffix = os.path.splitext(file.filename or "audio.webm")[1] or ".webm"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(await file.read())
         tmp_path = tmp.name
+
+    auto_detect = str(auto_detect_sa).strip().lower() in ("true", "1", "yes", "on")
 
     try:
         detected_tonic, notes = analyze_audio(
@@ -50,6 +53,7 @@ async def analyze(
             sa_tonic=sa_tonic,
             min_note_duration_sec=min_note_duration,
             use_hpss=use_hpss,
+            auto_detect_sa=auto_detect,
         )
         return {"sa_tonic": detected_tonic, "count": len(notes), "notes": notes}
     finally:

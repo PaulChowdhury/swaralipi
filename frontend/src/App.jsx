@@ -322,9 +322,9 @@ export default function App() {
     setErrorMsg("");
     setStatus("Analyzing");
     try {
-      const result = await analyzeAudio(blob, tonic, leadIsolation, smoothingMs / 1000);
-      const effectiveTonic = result.sa_tonic || tonic;
-      if (result.sa_tonic) {
+      const result = await analyzeAudio(blob, tonic, leadIsolation, smoothingMs / 1000, autoDetectSa);
+      const effectiveTonic = autoDetectSa ? (result.sa_tonic || tonic) : tonic;
+      if (autoDetectSa && result.sa_tonic) {
         setTonic(result.sa_tonic);
       }
       const detected = (result.notes || []).map((n) => ({
@@ -337,7 +337,11 @@ export default function App() {
       setNotes(detected);
       setSelectedIdx(0);
       setSongTitle(title);
-      setSubtitleMeta(`Detected Tonic: ${effectiveTonic} · ${detected.length} Swaras`);
+      setSubtitleMeta(
+        autoDetectSa
+          ? `Detected Tonic: ${effectiveTonic} · ${detected.length} Swaras`
+          : `Manual Tonic: ${effectiveTonic} · ${detected.length} Swaras`
+      );
       setStatus("Ready");
     } catch (err) {
       console.error(err);
@@ -745,7 +749,7 @@ export default function App() {
               <div>
                 <h3 className="text-base font-semibold text-gray-100">{songTitle}</h3>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  <span className="text-amber-400">{subtitleMeta}</span> · Tonic (Sa): {tonic} · {notes.length} Swaras
+                  <span className="text-amber-400">{subtitleMeta}</span>
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -925,7 +929,7 @@ export default function App() {
           </div>
         </section>
       </main>
-      
+
       {/* Footer */}
       <footer className="border-t border-[#1f2430] bg-[#0e1117]/80 px-5 py-4 text-xs text-gray-400">
         <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
