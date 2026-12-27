@@ -8,7 +8,7 @@ export async function analyzeAudio(
   autoDetectSa = true
 ) {
   const formData = new FormData();
-  formData.append("file", blob, "capture.webm");
+  formData.append("file", audioBlob, "capture.webm");
   formData.append("sa_tonic", saTonic);
   formData.append("use_hpss", String(useHpss));
   formData.append("min_note_duration", String(minNoteDuration));
