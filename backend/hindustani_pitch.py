@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 import numpy as np
 from swift_f0 import SwiftF0, segment_notes
+import os
+import tempfile
+import librosa
+import soundfile as sf
 
 TONIC_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -164,7 +168,16 @@ def analyze_with_swiftf0(
     with compiam for Hindustani-aware tonic (Sa) detection.
     """
     model = _get_swift_model()
-    result = model.detect_file(file_path, fmin=fmin, fmax=fmax)
+    y, sr = librosa.load(file_path, sr=16000, mono=True)
+    tmp_wav = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+            tmp_wav = f.name
+        sf.write(tmp_wav, y, sr)
+        result = model.detect_file(tmp_wav, fmin=fmin, fmax=fmax)
+    finally:
+        if tmp_wav and os.path.exists(tmp_wav):
+            os.remove(tmp_wav)
 
     if auto_detect_sa:
         compiam_sa = detect_sa_compiam(file_path)
