@@ -9,6 +9,7 @@ import ActiveSwaraCard from "./components/ActiveSwaraCard";
 import SargamSheet from "./components/SargamSheet";
 import Footer from "./components/Footer";
 import Modals from "./components/Modals";
+import LogPanel from "./components/LogPanel";
 
 export default function App() {
   const [sourceMode, setSourceMode] = useState("tab");
@@ -36,6 +37,13 @@ export default function App() {
   const fileInputRef = useRef(null);
   const audioCtxRef = useRef(null);
   const playTimerRef = useRef(null);
+
+  const [logs, setLogs] = useState([]);
+
+  function addLog(msg) {
+    const ts = new Date().toLocaleTimeString([], { hour12: false });
+    setLogs((prev) => [...prev, `[${ts}] ${msg}`]);
+  }
 
   useEffect(() => {
     if (status !== "Analyzing") {
@@ -88,6 +96,9 @@ export default function App() {
   async function processAudioBlob(blob, title = "Captured Recording") {
     stopPlayback();
     setErrorMsg("");
+    setLogs([]); // <-- fresh logs for each run
+    addLog(`Start analyze: title="${title}", blob=${blob.size} bytes`);
+    addLog(`Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, hpss=${leadIsolation}, smoothingMs=${smoothingMs}`);
     setStatus("Analyzing");
     try {
       const result = await analyzeAudio(blob, tonic, leadIsolation, smoothingMs / 1000, autoDetectSa);
@@ -101,6 +112,20 @@ export default function App() {
         cents: n.cents ?? 0,
         octave: n.octave ?? 0,
       }));
+
+      addLog(`Backend returned sa_tonic=${result.sa_tonic}, notes=${detected.length}`);
+      if (result.debug) {
+        addLog(`Backend debug: ${JSON.stringify(result.debug)}`);
+      }
+      if (detected.length > 0) {
+        const hzVals = detected.map((n) => n.hz).filter((h) => h > 0).sort((a, b) => a - b);
+        const minHz = hzVals[0]?.toFixed(1);
+        const maxHz = hzVals[hzVals.length - 1]?.toFixed(1);
+        const medHz = hzVals[Math.floor(hzVals.length / 2)]?.toFixed(1);
+        const octs = [...new Set(detected.map((n) => n.octave))].sort().join(", ");
+        addLog(`Pitch stats: min=${minHz} Hz, median=${medHz} Hz, max=${maxHz} Hz, octaves=[${octs}]`);
+      }
+
       setNotes(detected);
       setSelectedIdx(0);
       setSongTitle(title);
@@ -112,11 +137,12 @@ export default function App() {
       setStatus("Ready");
     } catch (err) {
       console.error(err);
+      addLog(`ERROR: ${err.message || err}`);
       setStatus("Error");
       setErrorMsg(err.message || "Audio analysis failed. Check Cloud Run logs.");
     }
   }
-
+  
   async function startCapture() {
     stopPlayback();
     if (isRecording) {
@@ -249,7 +275,7 @@ export default function App() {
           />
         </section>
       </main>
-
+      <LogPanel logs={logs} onClear={() => setLogs([])} />
       <Footer />
 
       <Modals
