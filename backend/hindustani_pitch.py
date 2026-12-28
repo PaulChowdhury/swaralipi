@@ -322,6 +322,7 @@ def hz_to_swara(
     sa_hz: float,
     allowed_semitones: set[int] | None = None,
     duration_sec: float = 0.0,
+    strict_scale: bool = False,
 ) -> tuple[int, int]:
     total_cents = 1200.0 * np.log2(hz / sa_hz)
     nearest_semitone = int(np.round(total_cents / 100.0))
@@ -329,16 +330,13 @@ def hz_to_swara(
     octave = nearest_semitone // 12
     semitone_idx = nearest_semitone % 12
 
-    # Soft scale snapping: snap borderline/short notes into the detected Thaat/Raag,
-    # but allow sustained, tightly-tuned out-of-scale (vivadi/accidental) notes through.
     if allowed_semitones and semitone_idx not in allowed_semitones:
-        is_strong_accidental = duration_sec >= 0.25 and cents_off <= 25.0
+        is_strong_accidental = (not strict_scale) and (duration_sec >= 0.25 and cents_off <= 25.0)
         if not is_strong_accidental:
             best_semi = min(
                 allowed_semitones,
                 key=lambda s: min(abs(s - semitone_idx), 12 - abs(s - semitone_idx)),
             )
-            # Adjust octave if wrapping across Sa/Ni boundary
             diff = best_semi - semitone_idx
             if diff > 6:
                 octave -= 1
@@ -487,6 +485,7 @@ def analyze_with_swiftf0(
 
     # Use manual Raag/Thaat override if provided, otherwise auto-detect
     override_clean = (raag_override or "Auto").strip()
+    is_locked_override = False
     if override_clean and override_clean != "Auto":
         if override_clean == "Chromatic":
             detected_thaat = "Chromatic"
@@ -496,6 +495,7 @@ def analyze_with_swiftf0(
             detected_thaat = override_clean
             allowed_semitones = THAAT_SCALES[override_clean]
             thaat_confidence = 1.0
+            is_locked_override = True
         else:
             detected_thaat, allowed_semitones, thaat_confidence = _detect_thaat(valid_raw_notes, sa_hz)
     else:
@@ -510,6 +510,7 @@ def analyze_with_swiftf0(
             sa_hz,
             allowed_semitones=allowed_semitones,
             duration_sec=dur,
+            strict_scale=is_locked_override,
         )
         swara_roman = format_swara(SWARA_ROMAN[semitone_idx], octave, "roman")
         swara_devanagari = format_swara(SWARA_DEVANAGARI[semitone_idx], octave, "devanagari")
