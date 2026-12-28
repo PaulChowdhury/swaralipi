@@ -1,7 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from "react";
 import { analyzeAudio, exportPdf } from "./utils/api";
 import { DEMO_TRACKS } from "./constants/music";
-import { playSingleTone } from "./utils/audioPlayer";
 import { formatSwara, buildPhraseRows, buildTaalCycles, buildContourPath } from "./utils/notation";
 import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
