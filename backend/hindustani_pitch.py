@@ -30,7 +30,7 @@ TONIC_HZ_MAP = {
 SWARA_ROMAN = ["Sa", "re", "Re", "ga", "Ga", "Ma", "Ma'", "Pa", "dha", "Dha", "ni", "Ni"]
 SWARA_DEVANAGARI = ["सा", "रे॒", "रे", "ग॒", "ग", "म", "म॑", "प", "ध॒", "ध", "नि॒", "नि"]
 
-# 10 standard Hindustani Thaats + common pentatonic scales (semitone offsets from Sa)
+# 10 standard Hindustani Thaats + common pentatonic/Audav raags (semitone offsets from Sa)
 THAAT_SCALES: dict[str, set[int]] = {
     "Bilawal": {0, 2, 4, 5, 7, 9, 11},
     "Kalyan (Yaman)": {0, 2, 4, 6, 7, 9, 11},
@@ -42,6 +42,7 @@ THAAT_SCALES: dict[str, set[int]] = {
     "Purvi": {0, 1, 4, 6, 7, 8, 11},
     "Marwa": {0, 1, 4, 6, 7, 9, 11},
     "Todi": {0, 1, 3, 6, 7, 8, 11},
+    "Megh Malhar": {0, 2, 5, 7, 10},
     "Bhupali": {0, 2, 4, 7, 9},
     "Malkauns": {0, 3, 5, 8, 10},
 }
@@ -200,8 +201,10 @@ def _detect_thaat(
     for name, scale in THAAT_SCALES.items():
         in_scale = sum(hist_norm[pc] for pc in scale)
         out_scale = 1.0 - in_scale
-        # Mild penalty for pentatonic scales only fitting 5 notes when many others are present
-        score = in_scale - 0.55 * out_scale
+        # Small parsimony bonus so a tight 5-note raag (e.g. Megh Malhar) beats its 7-note superset (Khamaj/Kafi)
+        # when the extra 2 notes are just brief wobble/ornament frames.
+        parsimony_bonus = 0.04 * (7 - len(scale))
+        score = in_scale - 0.55 * out_scale + parsimony_bonus
         if score > best_score:
             best_score = score
             best_name = name
