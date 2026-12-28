@@ -226,15 +226,14 @@ def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
 def analyze_with_swiftf0(
     file_path: str,
     sa_tonic: str = "C#",
-    min_note_duration_sec: float = 0.18,
+    min_note_duration_sec: float = 0.14,
     auto_detect_sa: bool = True,
     is_instrumental: bool = False,
     merge_gap_sec: float = 0.20,
     fmin: float = 80.0,
     fmax: float = 1000.0,
-    confidence_threshold: float = 0.70,
-) -> tuple[str, list[dict], dict]:
-    """Isolate vocals/accompaniment with Demucs, detect Sa from the drone stem, and track pitch with SwiftF0."""
+    confidence_threshold: float = 0.45,
+) -> tuple[str, list[dict], dict]:    """Isolate vocals/accompaniment with Demucs, detect Sa from the drone stem, and track pitch with SwiftF0."""
     t_total = time.perf_counter()
     swift_model = _get_swift_model()
 
