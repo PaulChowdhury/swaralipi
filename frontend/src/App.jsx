@@ -137,9 +137,8 @@ export default function App() {
       }));
 
       addLog(`Backend returned sa_tonic=${result.sa_tonic}, notes=${detected.length}`);
-      if (result.debug) {
-        addLog(`Backend debug: ${JSON.stringify(result.debug)}`);
-      }
+      addLog(`Backend debug: ${JSON.stringify(result.debug ?? null)} (keys: ${Object.keys(result).join(", ")})`);
+
       if (detected.length > 0) {
         const hzVals = detected.map((n) => n.hz).filter((h) => h > 0).sort((a, b) => a - b);
         const minHz = hzVals[0]?.toFixed(1);
