@@ -32,21 +32,76 @@ async function loadSitar(ctx) {
   return sitarPromise;
 }
 
-function playReferenceTone(ctx, hz, startTime, durationSec = 0.35) {
+function playReferenceTone(ctx, hz, startTime, durationSec = 0.35, gainLevel = 0.22) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "triangle";
   osc.frequency.setValueAtTime(hz, startTime);
 
+  const safeDur = Math.max(0.08, durationSec);
+  const attack = Math.min(0.02, safeDur * 0.25);
+
   gain.gain.setValueAtTime(0.001, startTime);
-  gain.gain.exponentialRampToValueAtTime(0.25, startTime + 0.03);
-  gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec);
+  gain.gain.exponentialRampToValueAtTime(gainLevel, startTime + attack);
+  gain.gain.exponentialRampToValueAtTime(0.001, startTime + safeDur);
 
   osc.connect(gain);
   gain.connect(ctx.destination);
   osc.start(startTime);
-  osc.stop(startTime + durationSec + 0.02);
+  osc.stop(startTime + safeDur + 0.02);
   return osc;
+}
+
+function buildSchedule(notes, stepMs) {
+  const useRealTiming = notes.some((n) => (n.time ?? n.startTime ?? 0) > 0);
+  if (!useRealTiming) {
+    const stepSec = stepMs / 1000;
+    return {
+      items: notes.map((note, idx) => ({
+        note,
+        idx,
+        start: idx * stepSec,
+        dur: stepSec * 0.9,
+      })),
+      totalSec: notes.length * stepSec,
+    };
+  }
+
+  // Anchor directly to real timestamps, capping only huge silent gaps
+  const firstStart = Number(notes[0].time ?? notes[0].startTime ?? 0);
+  const items = [];
+  let cursor = 0;
+
+  notes.forEach((note, idx) => {
+    const noteStart = Number(note.time ?? note.startTime ?? firstStart);
+    const rawDur = Number(note.duration ?? 0.25);
+    const noteDur = Math.max(0.08, Math.min(rawDur, 2.0));
+
+    if (idx === 0) {
+      cursor = 0;
+    } else {
+      const prev = notes[idx - 1];
+      const prevStart = Number(prev.time ?? prev.startTime ?? firstStart);
+      const prevDur = Math.max(0.08, Math.min(Number(prev.duration ?? 0.25), 2.0));
+      const realDelta = noteStart - prevStart;
+      const realGap = Math.max(0, noteStart - (prevStart + prevDur));
+
+      // Keep real spacing between notes, but trim awkward dead-air gaps > 0.35s
+      if (realGap > 0.35) {
+        cursor = items[idx - 1].start + items[idx - 1].dur + 0.25;
+      } else {
+        cursor = items[idx - 1].start + Math.max(0.08, realDelta);
+      }
+    }
+
+    items.push({ note, idx, start: cursor, dur: noteDur });
+  });
+
+  const last = items[items.length - 1];
+  return {
+    items,
+    totalSec: last.start + last.dur,
+  };
 }
 
 export async function playSingleTone(audioCtxRef, hz, durationSec = 0.85, instrument = "sitar") {
@@ -61,7 +116,11 @@ export async function playSingleTone(audioCtxRef, hz, durationSec = 0.85, instru
 
   const sitar = await loadSitar(ctx);
   const midi = hzToMidi(hz);
-  sitar.play(midi, ctx.currentTime, { duration: Math.max(0.4, durationSec), gain: 1.4 });
+  sitar.play(midi, ctx.currentTime, {
+    duration: Math.max(0.45, durationSec),
+    gain: 1.35,
+    release: 0.4,
+  });
 }
 
 export function playSequence(
@@ -69,7 +128,7 @@ export function playSequence(
   notes,
   {
     instrument = "sitar", // "sitar" | "notes"
-    stepMs = 420,
+    stepMs = 380,
     onNoteIndex,
     onComplete,
   } = {}
@@ -81,20 +140,20 @@ export function playSequence(
   let cancelled = false;
   const timers = [];
   const activeNodes = [];
+  const { items, totalSec } = buildSchedule(notes, stepMs);
 
   if (instrument === "notes") {
-    const stepSec = stepMs / 1000;
     const now = ctx.currentTime + 0.03;
 
-    notes.forEach((note, idx) => {
+    items.forEach(({ note, idx, start, dur }) => {
       if (note.hz > 0) {
-        const osc = playReferenceTone(ctx, note.hz, now + idx * stepSec, stepSec * 0.85);
+        const osc = playReferenceTone(ctx, note.hz, now + start, dur * 0.92, 0.2);
         activeNodes.push(osc);
       }
-      timers.push(setTimeout(() => onNoteIndex?.(idx), idx * stepMs));
+      timers.push(setTimeout(() => onNoteIndex?.(idx), start * 1000));
     });
 
-    timers.push(setTimeout(() => onComplete?.(), notes.length * stepMs + 60));
+    timers.push(setTimeout(() => onComplete?.(), totalSec * 1000 + 80));
 
     return () => {
       cancelled = true;
@@ -112,39 +171,26 @@ export function playSequence(
     if (cancelled) return;
 
     const now = ctx.currentTime + 0.05;
-    const useRealTiming = notes.some((n) => (n.time ?? n.startTime ?? 0) > 0);
-    const schedule = [];
-    let cursor = 0;
 
-    notes.forEach((note, idx) => {
-      const rawDur = useRealTiming ? Number(note.duration ?? 0.42) : stepMs / 1000;
-      const noteDur = Math.max(0.24, Math.min(rawDur, 1.8));
-
-      if (idx > 0 && useRealTiming) {
-        const prev = notes[idx - 1];
-        const prevEnd = (prev.time ?? prev.startTime ?? 0) + Number(prev.duration ?? 0.42);
-        const currStart = note.time ?? note.startTime ?? prevEnd;
-        const realGap = Math.max(0, currStart - prevEnd);
-        cursor += Math.min(realGap, 0.35);
-      }
-
-      schedule.push({ note, idx, start: cursor, dur: noteDur });
-      cursor += noteDur;
-    });
-
-    schedule.forEach(({ note, idx, start, dur }) => {
+    items.forEach(({ note, idx, start, dur }) => {
       if (note.hz > 0) {
         const midi = hzToMidi(note.hz);
+        // Subtle dynamic shaping: fast passing notes sit slightly softer, sustained notes ring fuller
+        const gain = dur <= 0.14 ? 1.05 : dur >= 0.45 ? 1.45 : 1.25;
+        // Slight overlap (legato ring-out) so fast runs sound connected instead of choppy
+        const ringDur = Math.max(dur + 0.28, 0.35);
+
         const node = sitar.play(midi, now + start, {
-          duration: Math.max(dur + 0.35, 0.6),
-          gain: 1.4,
+          duration: ringDur,
+          gain,
+          release: 0.35,
         });
         if (node) activeNodes.push(node);
       }
       timers.push(setTimeout(() => onNoteIndex?.(idx), start * 1000));
     });
 
-    timers.push(setTimeout(() => onComplete?.(), cursor * 1000 + 400));
+    timers.push(setTimeout(() => onComplete?.(), totalSec * 1000 + 350));
   })();
 
   return () => {
