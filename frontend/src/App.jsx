@@ -11,6 +11,7 @@ import Footer from "./components/Footer";
 import Modals from "./components/Modals";
 import LogPanel from "./components/LogPanel";
 import AnalyzeProgressModal from "./components/AnalyzeProgressModal";
+import { playSingleTone, playContourGlide } from "./utils/audioPlayer";
 
 export default function App() {
   const [sourceMode, setSourceMode] = useState("tab");
@@ -37,9 +38,11 @@ export default function App() {
   const chunksRef = useRef([]);
   const fileInputRef = useRef(null);
   const audioCtxRef = useRef(null);
-  const playTimerRef = useRef(null);
+  const stopPlayRef = useRef(null);
 
   const [logs, setLogs] = useState([]);
+
+  useEffect(() => () => stopPlayRef.current?.(), []);
 
   function addLog(msg) {
     const ts = new Date().toLocaleTimeString([], { hour12: false });
@@ -64,9 +67,9 @@ export default function App() {
   const contourPath = useMemo(() => buildContourPath(notes), [notes]);
 
   function stopPlayback() {
-    if (playTimerRef.current) {
-      clearTimeout(playTimerRef.current);
-      playTimerRef.current = null;
+    if (stopPlayRef.current) {
+      stopPlayRef.current();
+      stopPlayRef.current = null;
     }
     setIsPlaying(false);
   }
@@ -83,15 +86,16 @@ export default function App() {
     }
     if (!notes.length) return;
     setIsPlaying(true);
-    let i = 0;
-    const step = () => {
-      if (i >= notes.length) return stopPlayback();
-      setSelectedIdx(i);
-      playSingleTone(audioCtxRef, notes[i].hz, 0.36);
-      i += 1;
-      playTimerRef.current = setTimeout(step, 420);
-    };
-    step();
+
+    stopPlayRef.current = playContourGlide(audioCtxRef, notes, {
+      stepMs: 420,
+      glideRatio: 0.35, // increase to 0.5 for heavier meend, lower to 0.15 for crisper notes
+      onNoteIndex: (idx) => setSelectedIdx(idx),
+      onComplete: () => {
+        stopPlayRef.current = null;
+        setIsPlaying(false);
+      },
+    });
   }
 
   async function processAudioBlob(blob, title = "Captured Recording") {
