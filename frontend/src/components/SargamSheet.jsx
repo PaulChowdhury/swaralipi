@@ -91,14 +91,14 @@ export default function SargamSheet({
             </button>
             <button
               type="button"
-              onClick={() => setPlaybackMode("violin")}
+              onClick={() => setPlaybackMode("notes")}
               className={`px-2.5 py-1 rounded-md transition ${
-                playbackMode === "violin"
+                playbackMode === "notes"
                   ? "bg-emerald-500/20 text-emerald-300 font-medium"
                   : "text-gray-400 hover:text-gray-200"
               }`}
             >
-              Violin
+              Notes
             </button>
           </div>
           <button

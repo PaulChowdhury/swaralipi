@@ -32,10 +32,32 @@ async function loadSitar(ctx) {
   return sitarPromise;
 }
 
-export async function playSingleTone(audioCtxRef, hz, durationSec = 0.85) {
+function playReferenceTone(ctx, hz, startTime, durationSec = 0.35) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(hz, startTime);
+
+  gain.gain.setValueAtTime(0.001, startTime);
+  gain.gain.exponentialRampToValueAtTime(0.25, startTime + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(startTime);
+  osc.stop(startTime + durationSec + 0.02);
+  return osc;
+}
+
+export async function playSingleTone(audioCtxRef, hz, durationSec = 0.85, instrument = "sitar") {
   if (!hz || hz <= 0) return;
   const ctx = getAudioCtx(audioCtxRef);
   if (!ctx) return;
+
+  if (instrument === "notes") {
+    playReferenceTone(ctx, hz, ctx.currentTime, Math.min(durationSec, 0.45));
+    return;
+  }
 
   const sitar = await loadSitar(ctx);
   const midi = hzToMidi(hz);
@@ -46,6 +68,7 @@ export function playSequence(
   audioCtxRef,
   notes,
   {
+    instrument = "sitar", // "sitar" | "notes"
     stepMs = 420,
     onNoteIndex,
     onComplete,
@@ -58,6 +81,31 @@ export function playSequence(
   let cancelled = false;
   const timers = [];
   const activeNodes = [];
+
+  if (instrument === "notes") {
+    const stepSec = stepMs / 1000;
+    const now = ctx.currentTime + 0.03;
+
+    notes.forEach((note, idx) => {
+      if (note.hz > 0) {
+        const osc = playReferenceTone(ctx, note.hz, now + idx * stepSec, stepSec * 0.85);
+        activeNodes.push(osc);
+      }
+      timers.push(setTimeout(() => onNoteIndex?.(idx), idx * stepMs));
+    });
+
+    timers.push(setTimeout(() => onComplete?.(), notes.length * stepMs + 60));
+
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      activeNodes.forEach((node) => {
+        try {
+          node.stop();
+        } catch (_) {}
+      });
+    };
+  }
 
   (async () => {
     const sitar = await loadSitar(ctx);
