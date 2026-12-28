@@ -19,6 +19,8 @@ export default function SargamSheet({
   onClear,
   onDownloadPdf,
   onSelectNote,
+  playbackMode,
+  setPlaybackMode,
 }) {
   return (
     <div className="bg-[#13161c] border border-[#222733] rounded-xl p-5 flex flex-col gap-4">
