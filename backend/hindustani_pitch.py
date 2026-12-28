@@ -77,7 +77,6 @@ def isolate_stems(
         )[0]
 
     # htdemucs source order: ['drums', 'bass', 'other', 'vocals']
-    vocals_idx = model.sources.index("drums")  # placeholder overwritten below
     vocals_idx = model.sources.index("vocals")
     other_idx = model.sources.index("other")
 
@@ -182,6 +181,7 @@ def _center_sa_octave(sa_hz: float, pitches_hz: list[float]) -> float:
         sa_hz *= 2.0
     return sa_hz
 
+
 def _smooth_octave_jumps(
     raw_notes: list[tuple[float, float, float]],
     max_jump_semitones: float = 7.0,
@@ -215,6 +215,45 @@ def _smooth_octave_jumps(
 
     return smoothed
 
+
+def _suggest_note_smoothing_ms(
+    pitch_hz: np.ndarray,
+    timestamps: np.ndarray,
+    confidence: np.ndarray,
+    confidence_threshold: float = 0.45,
+) -> tuple[int, str]:
+    """Estimate a recommended min_note_duration (ms) from pitch transition rate and confidence."""
+    valid = np.isfinite(pitch_hz) & (pitch_hz > 0) & (confidence >= confidence_threshold)
+    if int(np.sum(valid)) < 10:
+        return 120, "Default balanced smoothing (limited voiced frames detected)."
+
+    v_hz = pitch_hz[valid]
+    v_t = timestamps[valid]
+    v_conf = confidence[valid]
+
+    duration = max(0.5, float(v_t[-1] - v_t[0]))
+    midi = np.round(69.0 + 12.0 * np.log2(v_hz / 440.0))
+    transitions = int(np.sum(midi[1:] != midi[:-1]))
+    rate = transitions / duration  # pitch changes per second
+    mean_conf = float(np.mean(v_conf))
+
+    if rate >= 6.5:
+        ms = 60
+        reason = "Fast melodic movement detected — lower smoothing preserves quick runs."
+    elif rate >= 3.5:
+        ms = 100
+        reason = "Medium-tempo phrasing detected — balanced smoothing keeps grace notes clean."
+    else:
+        ms = 160
+        reason = "Slow, sustained phrasing detected — higher smoothing reduces glide blips."
+
+    if mean_conf < 0.65:
+        ms = min(220, ms + 30)
+        reason += " Nudged up slightly for noisy or reverberant audio."
+
+    return ms, reason
+
+
 def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
     total_cents = 1200.0 * np.log2(hz / sa_hz)
     nearest_semitone = int(np.round(total_cents / 100.0))
@@ -226,10 +265,11 @@ def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
 def analyze_with_swiftf0(
     file_path: str,
     sa_tonic: str = "C#",
-    min_note_duration_sec: float = 0.14,
+    min_note_duration_sec: float = 0.06,
     auto_detect_sa: bool = True,
+    auto_smoothing: bool = False,
     is_instrumental: bool = False,
-    merge_gap_sec: float = 0.20,
+    merge_gap_sec: float = 0.25,
     fmin: float = 80.0,
     fmax: float = 1000.0,
     confidence_threshold: float = 0.45,
@@ -265,6 +305,12 @@ def analyze_with_swiftf0(
     pitch_hz = np.asarray(result.pitch_hz, dtype=float)
     timestamps = np.asarray(result.timestamps, dtype=float)
     confidence = np.asarray(result.confidence, dtype=float)
+
+    suggested_ms, smoothing_reason = _suggest_note_smoothing_ms(
+        pitch_hz, timestamps, confidence, confidence_threshold
+    )
+    if auto_smoothing:
+        min_note_duration_sec = suggested_ms / 1000.0
 
     t0 = time.perf_counter()
     sa_source = "manual"
@@ -351,6 +397,23 @@ def analyze_with_swiftf0(
                 "cents": int(round(((1200.0 * np.log2(avg_hz / sa_hz) + 50.0) % 100.0) - 50.0)) if avg_hz > 0 else 0,
             })
 
+    # Drop isolated <=0.10s octave spikes (e.g., stray sympathetic-string harmonics)
+    cleaned: list[dict] = []
+    for i, n in enumerate(notes):
+        if (
+            0 < i < len(notes) - 1
+            and n["duration"] <= 0.10
+            and n["avgHz"] > 0
+            and notes[i - 1]["avgHz"] > 0
+            and notes[i + 1]["avgHz"] > 0
+        ):
+            prev_jump = abs(12.0 * np.log2(n["avgHz"] / notes[i - 1]["avgHz"]))
+            next_jump = abs(12.0 * np.log2(n["avgHz"] / notes[i + 1]["avgHz"]))
+            if prev_jump >= 10.0 and next_jump >= 10.0:
+                continue
+        cleaned.append(n)
+    notes = cleaned
+
     segment_sec = round(time.perf_counter() - t_seg, 2)
     total_sec = round(time.perf_counter() - t_total, 2)
 
@@ -369,6 +432,8 @@ def analyze_with_swiftf0(
         "sa_detect_sec": sa_detect_sec,
         "segment_sec": segment_sec,
         "total_sec": total_sec,
+        "suggested_smoothing_ms": suggested_ms,
+        "smoothing_reason": smoothing_reason,
     })
 
     return detected_tonic, notes, dict(LAST_DEBUG)
