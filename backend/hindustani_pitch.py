@@ -233,7 +233,8 @@ def analyze_with_swiftf0(
     fmin: float = 80.0,
     fmax: float = 1000.0,
     confidence_threshold: float = 0.45,
-) -> tuple[str, list[dict], dict]:    """Isolate vocals/accompaniment with Demucs, detect Sa from the drone stem, and track pitch with SwiftF0."""
+) -> tuple[str, list[dict], dict]:
+    """Isolate vocals/accompaniment with Demucs, detect Sa from the drone stem, and track pitch with SwiftF0."""
     t_total = time.perf_counter()
     swift_model = _get_swift_model()
 
@@ -317,7 +318,7 @@ def analyze_with_swiftf0(
 
     if is_instrumental:
         valid_raw_notes = _smooth_octave_jumps(valid_raw_notes)
-    
+
     # Center Sa into Madhya saptak based on the median detected note pitch
     raw_hz_list = [avg_hz for (_, _, avg_hz) in valid_raw_notes]
     sa_hz_before = sa_hz
