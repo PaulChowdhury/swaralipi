@@ -26,7 +26,7 @@ steps:
       - '--all-tags'
       - 'us-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/swaralipi'
 
-  # Deploy to Cloud Run
+  # Deploy to Cloud Run (bumped to 4 vCPU to speed up Demucs)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: 'gcloud'
     args:
@@ -40,7 +40,7 @@ steps:
       - '--memory'
       - '4Gi'
       - '--cpu'
-      - '2'
+      - '4'
       - '--timeout'
       - '240'
       - '--allow-unauthenticated'
