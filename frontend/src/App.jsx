@@ -38,7 +38,7 @@ export default function App() {
   const fileInputRef = useRef(null);
   const audioCtxRef = useRef(null);
   const stopPlayRef = useRef(null);
-
+  const playTimerRef = useRef(null);
   const [playbackMode, setPlaybackMode] = useState("glide"); // "glide" | "notes"
 
   const [logs, setLogs] = useState([]);
