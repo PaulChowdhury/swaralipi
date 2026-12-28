@@ -5,13 +5,17 @@ import { formatSwara } from "../utils/notation";
 export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecording, contourPath, selectedIdx }) {
   const activePoint = contourPath?.pts?.[selectedIdx];
   const centsOffsetPct = Math.max(0, Math.min(100, 50 + (activeNote.cents || 0)));
+  const activeLabel = formatSwara(activeNote, script);
+
+  // Keep the floating label inside the SVG bounds (0..760)
+  const labelX = activePoint ? Math.max(24, Math.min(736, activePoint.x)) : 0;
 
   return (
     <div className="bg-[#13161c] border border-[#222733] rounded-xl p-5 flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-xl bg-[#0d1f19] border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-2xl font-bold">
-            {formatSwara(activeNote, script)}
+            {activeLabel}
           </div>
           <div>
             <div className="text-[11px] uppercase tracking-wider text-gray-400 font-medium">
@@ -29,7 +33,7 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
             </div>
             <div className="mt-2 w-44 relative h-1 bg-[#252b38] rounded-full">
               <div
-                className="w-2.5 h-2.5 rounded-full bg-amber-400 absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
+                className="w-2.5 h-2.5 rounded-full bg-amber-400 absolute top-1/2 -translate-y-1/2 -translate-x-1/2 transition-all duration-150"
                 style={{ left: `${centsOffsetPct}%` }}
               />
             </div>
@@ -37,7 +41,15 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
         </div>
 
         <div className="text-right">
-          <span className="text-[11px] uppercase tracking-widest text-gray-400 border border-[#252b38] bg-[#0f1217] px-2.5 py-1 rounded-md">
+          <span
+            className={`text-[11px] uppercase tracking-widest border px-2.5 py-1 rounded-md ${
+              isPlaying
+                ? "text-amber-300 border-amber-500/40 bg-amber-500/10"
+                : isRecording
+                ? "text-emerald-300 border-emerald-500/40 bg-emerald-500/10"
+                : "text-gray-400 border-[#252b38] bg-[#0f1217]"
+            }`}
+          >
             {isPlaying ? "PLAYING" : isRecording ? "LISTENING" : "STANDBY"}
           </span>
         </div>
@@ -51,7 +63,7 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
               <span className="w-2 h-2 rounded-full bg-emerald-400" /> Pitch Curve
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-400" /> Active Note
+              <span className="w-2 h-2 rounded-full bg-amber-400" /> Active Note / Playhead
             </span>
           </div>
         </div>
@@ -74,11 +86,74 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
                 strokeWidth="1"
               />
             ))}
+
+            {/* Subtle shaded progress overlay up to the playhead */}
+            {activePoint && isPlaying && (
+              <rect
+                x="0"
+                y="12"
+                width={Math.max(0, activePoint.x)}
+                height="166"
+                fill="rgba(245, 158, 11, 0.06)"
+                className="transition-all duration-200 ease-linear"
+              />
+            )}
+
+            {/* Pitch contour line */}
             {contourPath?.d && (
               <path d={contourPath.d} fill="none" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
             )}
+
+            {/* Vertical playhead line synced to selectedIdx */}
             {activePoint && (
-              <circle cx={activePoint.x} cy={activePoint.y} r="5" fill="#f59e0b" stroke="#0e1116" strokeWidth="2" />
+              <g className="transition-transform duration-200 ease-out">
+                <line
+                  x1={activePoint.x}
+                  x2={activePoint.x}
+                  y1="10"
+                  y2="180"
+                  stroke={isPlaying ? "#f59e0b" : "rgba(245, 158, 11, 0.45)"}
+                  strokeWidth={isPlaying ? "2" : "1.5"}
+                  strokeDasharray={isPlaying ? undefined : "4 3"}
+                />
+
+                {/* Pulsing outer ring while playing */}
+                {isPlaying && (
+                  <circle
+                    cx={activePoint.x}
+                    cy={activePoint.y}
+                    r="11"
+                    fill="rgba(245, 158, 11, 0.2)"
+                    stroke="#f59e0b"
+                    strokeWidth="1"
+                  />
+                )}
+
+                {/* Active note dot */}
+                <circle
+                  cx={activePoint.x}
+                  cy={activePoint.y}
+                  r="5"
+                  fill="#f59e0b"
+                  stroke="#0e1116"
+                  strokeWidth="2"
+                />
+
+                {/* Floating swara pill label above the playhead */}
+                <g transform={`translate(${labelX}, 2)`}>
+                  <rect x="-18" y="-12" width="36" height="18" rx="4" fill="#f59e0b" />
+                  <text
+                    x="0"
+                    y="1"
+                    textAnchor="middle"
+                    fill="#0e1116"
+                    fontSize="10"
+                    fontWeight="700"
+                  >
+                    {activeLabel}
+                  </text>
+                </g>
+              </g>
             )}
           </svg>
         </div>
