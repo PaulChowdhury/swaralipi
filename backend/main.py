@@ -49,14 +49,14 @@ async def analyze(
     auto_detect = str(auto_detect_sa).strip().lower() in ("true", "1", "yes", "on")
 
     try:
-        detected_tonic, notes = analyze_audio(
+        detected_tonic, notes, debug = analyze_audio(
             file_path=tmp_path,
             sa_tonic=sa_tonic,
             min_note_duration_sec=min_note_duration,
             use_hpss=use_hpss,
             auto_detect_sa=auto_detect,
         )
-        return {"sa_tonic": detected_tonic, "count": len(notes), "notes": notes}
+        return {"sa_tonic": detected_tonic, "count": len(notes), "notes": notes, "debug": debug}
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)

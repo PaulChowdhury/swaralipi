@@ -108,8 +108,8 @@ def analyze_audio(
     use_hpss: bool = False,
     auto_detect_sa: bool = True,
     merge_gap_sec: float = 0.10,
-) -> tuple[str, list[dict]]:
-    """Analyze an audio file using SwiftF0 and return (detected_tonic, smoothed_swara_notes)."""
+) -> tuple[str, list[dict], dict]:
+    """Analyze an audio file using SwiftF0 and return (detected_tonic, smoothed_swara_notes, debug)."""
     return analyze_with_swiftf0(
         file_path=file_path,
         sa_tonic=sa_tonic,

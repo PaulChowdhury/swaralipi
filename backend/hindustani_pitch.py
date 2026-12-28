@@ -319,4 +319,4 @@ def analyze_with_swiftf0(
         "total_sec": total_sec,
     })
 
-    return detected_tonic, notes
+    return detected_tonic, notes, dict(LAST_DEBUG)
