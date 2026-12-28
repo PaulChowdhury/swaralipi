@@ -50,8 +50,11 @@ def _get_demucs_model():
     return _DEMUCS_MODEL
 
 
-def isolate_stems(input_path: str) -> tuple[str, np.ndarray, int, float]:
-    """Run Demucs once, save vocals to a 16kHz mono WAV, and return (tmp_wav_path, other_stem_mono, target_sr, audio_duration_sec)."""
+def isolate_stems(
+    input_path: str,
+    is_instrumental: bool = False,
+) -> tuple[str, np.ndarray, int, float, str]:
+    """Run Demucs once, save the selected lead stem to a 16kHz mono WAV, and return (tmp_wav_path, other_stem_mono, target_sr, audio_duration_sec, lead_source)."""
     model = _get_demucs_model()
     target_sr = model.samplerate  # 44100 Hz for htdemucs
 
@@ -74,18 +77,26 @@ def isolate_stems(input_path: str) -> tuple[str, np.ndarray, int, float]:
         )[0]
 
     # htdemucs source order: ['drums', 'bass', 'other', 'vocals']
+    vocals_idx = model.sources.index("drums")  # placeholder overwritten below
     vocals_idx = model.sources.index("vocals")
     other_idx = model.sources.index("other")
 
     vocals = sources[vocals_idx].mean(dim=0).cpu().numpy()
     other = sources[other_idx].mean(dim=0).cpu().numpy()
 
-    vocals_16k = librosa.resample(vocals, orig_sr=target_sr, target_sr=16000)
+    if is_instrumental:
+        lead = other + vocals
+        lead_source = "demucs_other_plus_vocals"
+    else:
+        lead = vocals
+        lead_source = "demucs_vocals"
+
+    lead_16k = librosa.resample(lead, orig_sr=target_sr, target_sr=16000)
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
         tmp_wav = f.name
-    sf.write(tmp_wav, vocals_16k, 16000)
-    return tmp_wav, other, target_sr, audio_duration_sec
+    sf.write(tmp_wav, lead_16k, 16000)
+    return tmp_wav, other, target_sr, audio_duration_sec, lead_source
 
 
 def _detect_sa_from_drone(other_audio: np.ndarray, sr: int) -> tuple[str, float] | None:
@@ -120,7 +131,7 @@ def _detect_sa_from_drone(other_audio: np.ndarray, sr: int) -> tuple[str, float]
 
 
 def _detect_sa_from_f0(pitch_hz: np.ndarray, confidence: np.ndarray) -> tuple[str, float]:
-    """Fallback: estimate Sa from vocal F0 histogram when no drone/accompaniment stem is present."""
+    """Fallback: estimate Sa from lead F0 histogram when no drone/accompaniment stem is present."""
     valid_mask = np.isfinite(pitch_hz) & (pitch_hz > 0) & (confidence >= 0.70)
     valid_f0 = pitch_hz[valid_mask]
     valid_conf = confidence[valid_mask]
@@ -185,11 +196,12 @@ def analyze_with_swiftf0(
     sa_tonic: str = "C#",
     min_note_duration_sec: float = 0.12,
     auto_detect_sa: bool = True,
+    is_instrumental: bool = False,
     merge_gap_sec: float = 0.10,
     fmin: float = 80.0,
     fmax: float = 1000.0,
     confidence_threshold: float = 0.70,
-) -> tuple[str, list[dict]]:
+) -> tuple[str, list[dict], dict]:
     """Isolate vocals/accompaniment with Demucs, detect Sa from the drone stem, and track pitch with SwiftF0."""
     t_total = time.perf_counter()
     swift_model = _get_swift_model()
@@ -198,13 +210,17 @@ def analyze_with_swiftf0(
     other_stem = None
     other_sr = 44100
     audio_duration_sec = 0.0
+    lead_source = "demucs_vocals"
     demucs_sec = 0.0
     swiftf0_sec = 0.0
     sa_detect_sec = 0.0
 
     try:
         t0 = time.perf_counter()
-        tmp_wav, other_stem, other_sr, audio_duration_sec = isolate_stems(file_path)
+        tmp_wav, other_stem, other_sr, audio_duration_sec, lead_source = isolate_stems(
+            file_path,
+            is_instrumental=is_instrumental,
+        )
         demucs_sec = round(time.perf_counter() - t0, 2)
 
         t0 = time.perf_counter()
@@ -227,7 +243,7 @@ def analyze_with_swiftf0(
             sa_source = "demucs_other_drone"
         else:
             detected_tonic, sa_hz = _detect_sa_from_f0(pitch_hz, confidence)
-            sa_source = "vocal_f0_fallback"
+            sa_source = "lead_f0_fallback"
     else:
         detected_tonic = sa_tonic
         sa_hz = TONIC_HZ_MAP.get(sa_tonic, 277.18)
@@ -307,6 +323,7 @@ def analyze_with_swiftf0(
     LAST_DEBUG.update({
         "tonic": detected_tonic,
         "sa_source": sa_source,
+        "lead_source": lead_source,
         "sa_before": round(float(sa_hz_before), 1),
         "sa_after": round(float(sa_hz), 1),
         "median_hz": round(float(np.median(raw_hz_list)), 1) if raw_hz_list else 0.0,

@@ -19,6 +19,7 @@ export default function App() {
   const [tonic, setTonic] = useState("C#");
   const [autoDetectSa, setAutoDetectSa] = useState(true);
   const [leadIsolation, setLeadIsolation] = useState(true);
+  const [isInstrumental, setIsInstrumental] = useState(false);
   const [smoothingMs, setSmoothingMs] = useState(120);
 
   const [songTitle, setSongTitle] = useState(DEMO_TRACKS[0].title);
@@ -121,10 +122,19 @@ export default function App() {
     setErrorMsg("");
     setLogs([]); // <-- fresh logs for each run
     addLog(`Start analyze: title="${title}", blob=${blob.size} bytes`);
-    addLog(`Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, hpss=${leadIsolation}, smoothingMs=${smoothingMs}`);
+    addLog(
+      `Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${smoothingMs}`
+    );
     setStatus("Analyzing");
     try {
-      const result = await analyzeAudio(blob, tonic, leadIsolation, smoothingMs / 1000, autoDetectSa);
+      const result = await analyzeAudio(
+        blob,
+        tonic,
+        leadIsolation,
+        smoothingMs / 1000,
+        autoDetectSa,
+        isInstrumental
+      );
       const effectiveTonic = autoDetectSa ? result.sa_tonic || tonic : tonic;
       if (autoDetectSa && result.sa_tonic) setTonic(result.sa_tonic);
 
@@ -259,6 +269,8 @@ export default function App() {
           setAutoDetectSa={setAutoDetectSa}
           leadIsolation={leadIsolation}
           setLeadIsolation={setLeadIsolation}
+          isInstrumental={isInstrumental}
+          setIsInstrumental={setIsInstrumental}
           smoothingMs={smoothingMs}
           setSmoothingMs={setSmoothingMs}
           songTitle={songTitle}

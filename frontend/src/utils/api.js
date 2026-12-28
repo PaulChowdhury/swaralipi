@@ -5,7 +5,8 @@ export async function analyzeAudio(
   saTonic = "C#",
   useHpss = true,
   minNoteDuration = 0.18,
-  autoDetectSa = true
+  autoDetectSa = true,
+  isInstrumental = false
 ) {
   const formData = new FormData();
   formData.append("file", audioBlob, "capture.webm");
@@ -13,6 +14,7 @@ export async function analyzeAudio(
   formData.append("use_hpss", String(useHpss));
   formData.append("min_note_duration", String(minNoteDuration));
   formData.append("auto_detect_sa", String(autoDetectSa));
+  formData.append("is_instrumental", String(isInstrumental));
 
   const res = await fetch(`${API_BASE}/api/analyze`, {
     method: "POST",

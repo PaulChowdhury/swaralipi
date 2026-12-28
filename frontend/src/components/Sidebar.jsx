@@ -14,6 +14,8 @@ export default function Sidebar({
   setAutoDetectSa,
   leadIsolation,
   setLeadIsolation,
+  isInstrumental,
+  setIsInstrumental,
   smoothingMs,
   setSmoothingMs,
   songTitle,
@@ -116,6 +118,25 @@ export default function Sidebar({
             <div
               className={`w-4 h-4 rounded-full bg-white transition-transform ${
                 leadIsolation ? "translate-x-4" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-xs text-gray-300">Instrumental Source</div>
+            <div className="text-[10px] text-gray-500">Sitar, bansuri, violin (uses other + vocals)</div>
+          </div>
+          <button
+            onClick={() => setIsInstrumental((v) => !v)}
+            className={`w-9 h-5 rounded-full p-0.5 transition shrink-0 ${
+              isInstrumental ? "bg-amber-500" : "bg-[#2a303d]"
+            }`}
+          >
+            <div
+              className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                isInstrumental ? "translate-x-4" : "translate-x-0"
               }`}
             />
           </button>
