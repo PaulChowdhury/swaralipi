@@ -1,8 +1,8 @@
 # Stage 1: Build the React frontend
 FROM node:22-slim AS frontend-builder
 WORKDIR /frontend
-COPY frontend/package*.json ./
-RUN npm ci --no-audit --no-fund
+COPY frontend/package.json ./
+RUN npm install --no-audit --no-fund --legacy-peer-deps
 COPY frontend/ .
 RUN npm run build
 
