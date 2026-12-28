@@ -2,7 +2,7 @@
 FROM node:20-slim AS frontend-builder
 WORKDIR /frontend
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm ci --no-audit --no-fund
 COPY frontend/ .
 RUN npm run build
 
@@ -20,4 +20,3 @@ COPY --from=frontend-builder /frontend/dist ./static
 
 EXPOSE 8080
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080}"]
-
