@@ -58,16 +58,37 @@ export default function Sidebar({
 
         <input ref={fileInputRef} type="file" accept="audio/*" onChange={onFileChange} className="hidden" />
 
-        <button
-          onClick={onStartCapture}
-          className={`w-full py-2.5 rounded-lg text-sm font-semibold transition ${
-            isRecording
-              ? "bg-red-500 hover:bg-red-400 text-white"
-              : "bg-emerald-500 hover:bg-emerald-400 text-[#071510]"
-          }`}
-        >
-          {isRecording ? "■ Stop & Analyze" : sourceMode === "upload" ? "↑ Choose Audio File" : "▶ Start Listening"}
-        </button>
+        <div className="flex items-stretch gap-2">
+          <button
+            type="button"
+            onClick={() => setIsInstrumental((v) => !v)}
+            title="Toggle between Vocal and Instrumental (sitar, bansuri, violin)"
+            className={`px-3 py-2.5 rounded-lg border text-xs font-semibold transition shrink-0 flex items-center gap-1.5 ${
+              isInstrumental
+                ? "bg-amber-500/20 border-amber-500 text-amber-300"
+                : "bg-[#181c24] border-[#252b38] text-gray-300 hover:border-gray-500"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={isInstrumental}
+              onChange={() => {}}
+              className="accent-amber-500 pointer-events-none"
+            />
+            <span>Instrumental</span>
+          </button>
+
+          <button
+            onClick={onStartCapture}
+            className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition ${
+              isRecording
+                ? "bg-red-500 hover:bg-red-400 text-white"
+                : "bg-emerald-500 hover:bg-emerald-400 text-[#071510]"
+            }`}
+          >
+            {isRecording ? "■ Stop & Analyze" : sourceMode === "upload" ? "↑ Choose File" : "▶ Start Listening"}
+          </button>
+        </div>
       </section>
 
       <section className="bg-[#13161c] border border-[#222733] rounded-xl p-4 flex flex-col gap-3.5">
@@ -118,25 +139,6 @@ export default function Sidebar({
             <div
               className={`w-4 h-4 rounded-full bg-white transition-transform ${
                 leadIsolation ? "translate-x-4" : "translate-x-0"
-              }`}
-            />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-xs text-gray-300">Instrumental Source</div>
-            <div className="text-[10px] text-gray-500">Sitar, bansuri, violin (uses other + vocals)</div>
-          </div>
-          <button
-            onClick={() => setIsInstrumental((v) => !v)}
-            className={`w-9 h-5 rounded-full p-0.5 transition shrink-0 ${
-              isInstrumental ? "bg-amber-500" : "bg-[#2a303d]"
-            }`}
-          >
-            <div
-              className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                isInstrumental ? "translate-x-4" : "translate-x-0"
               }`}
             />
           </button>
