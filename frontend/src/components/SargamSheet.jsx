@@ -62,6 +62,30 @@ export default function SargamSheet({
           >
             {isPlaying ? "■ Stop" : "▶ Play"}
           </button>
+          <div className="flex items-center bg-[#0f1217] border border-[#252b38] rounded-lg p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setPlaybackMode("notes")}
+              className={`px-2.5 py-1 rounded-md transition ${
+                playbackMode === "notes"
+                  ? "bg-amber-500/20 text-amber-300 font-medium"
+                  : "text-gray-400 hover:text-gray-200"
+              }`}
+            >
+              Notes
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlaybackMode("glide")}
+              className={`px-2.5 py-1 rounded-md transition ${
+                playbackMode === "glide"
+                  ? "bg-emerald-500/20 text-emerald-300 font-medium"
+                  : "text-gray-400 hover:text-gray-200"
+              }`}
+            >
+              Glide
+            </button>
+          </div>
           <button
             onClick={onCopy}
             className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"

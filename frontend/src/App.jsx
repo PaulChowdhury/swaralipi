@@ -39,6 +39,8 @@ export default function App() {
   const audioCtxRef = useRef(null);
   const stopPlayRef = useRef(null);
 
+  const [playbackMode, setPlaybackMode] = useState("glide"); // "glide" | "notes"
+
   const [logs, setLogs] = useState([]);
 
   useEffect(() => () => stopPlayRef.current?.(), []);
@@ -66,6 +68,10 @@ export default function App() {
   const contourPath = useMemo(() => buildContourPath(notes), [notes]);
 
   function stopPlayback() {
+    if (playTimerRef.current) {
+      clearTimeout(playTimerRef.current);
+      playTimerRef.current = null;
+    }
     if (stopPlayRef.current) {
       stopPlayRef.current();
       stopPlayRef.current = null;
@@ -86,9 +92,22 @@ export default function App() {
     if (!notes.length) return;
     setIsPlaying(true);
 
+    if (playbackMode === "notes") {
+      let i = 0;
+      const step = () => {
+        if (i >= notes.length) return stopPlayback();
+        setSelectedIdx(i);
+        playSingleTone(audioCtxRef, notes[i].hz, 0.36);
+        i += 1;
+        playTimerRef.current = setTimeout(step, 420);
+      };
+      step();
+      return;
+    }
+
     stopPlayRef.current = playContourGlide(audioCtxRef, notes, {
       stepMs: 420,
-      glideRatio: 0.35, // increase to 0.5 for heavier meend, lower to 0.15 for crisper notes
+      glideRatio: 0.35,
       onNoteIndex: (idx) => setSelectedIdx(idx),
       onComplete: () => {
         stopPlayRef.current = null;
@@ -276,6 +295,8 @@ export default function App() {
             }}
             onDownloadPdf={handleDownloadPdf}
             onSelectNote={handleSelectNote}
+            playbackMode={playbackMode}
+            setPlaybackMode={setPlaybackMode} 
           />
         </section>
       </main>
