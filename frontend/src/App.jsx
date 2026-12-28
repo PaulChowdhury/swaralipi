@@ -10,6 +10,7 @@ import SargamSheet from "./components/SargamSheet";
 import Footer from "./components/Footer";
 import Modals from "./components/Modals";
 import LogPanel from "./components/LogPanel";
+import AnalyzeProgressModal from "./components/AnalyzeProgressModal";
 
 export default function App() {
   const [sourceMode, setSourceMode] = useState("tab");
@@ -142,7 +143,7 @@ export default function App() {
       setErrorMsg(err.message || "Audio analysis failed. Check Cloud Run logs.");
     }
   }
-  
+
   async function startCapture() {
     stopPlayback();
     if (isRecording) {
@@ -277,6 +278,8 @@ export default function App() {
       </main>
       <LogPanel logs={logs} onClear={() => setLogs([])} />
       <Footer />
+
+      <AnalyzeProgressModal isOpen={status === "Analyzing"} />
 
       <Modals
         status={status}
