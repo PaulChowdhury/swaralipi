@@ -185,31 +185,33 @@ def _center_sa_octave(sa_hz: float, pitches_hz: list[float]) -> float:
 def _smooth_octave_jumps(
     raw_notes: list[tuple[float, float, float]],
     max_jump_semitones: float = 7.0,
+    window: int = 5,
 ) -> list[tuple[float, float, float]]:
-    """Fold isolated ±12-semitone harmonic/taraf spikes back into the running melodic register."""
+    """Fold isolated ±12-semitone harmonic/taraf spikes back into the rolling melodic register."""
     if len(raw_notes) < 2:
         return raw_notes
 
     smoothed: list[tuple[float, float, float]] = [raw_notes[0]]
-    prev_hz = raw_notes[0][2]
+    recent_hz: list[float] = [raw_notes[0][2]] if raw_notes[0][2] > 0 else []
 
     for start_t, end_t, hz in raw_notes[1:]:
-        if hz <= 0 or prev_hz <= 0:
+        if hz <= 0 or not recent_hz:
             smoothed.append((start_t, end_t, hz))
+            if hz > 0:
+                recent_hz.append(hz)
             continue
 
-        # Test candidates: original, one octave down, one octave up
+        ref_hz = float(np.median(recent_hz[-window:]))
         candidates = (hz, hz / 2.0, hz * 2.0)
         best_hz = min(
             candidates,
-            key=lambda c: abs(12.0 * np.log2(c / prev_hz)),
+            key=lambda c: abs(12.0 * np.log2(c / ref_hz)),
         )
-        # Only fold if the original jump was larger than max_jump_semitones
-        orig_jump = abs(12.0 * np.log2(hz / prev_hz))
+        orig_jump = abs(12.0 * np.log2(hz / ref_hz))
         chosen_hz = best_hz if orig_jump > max_jump_semitones else hz
 
         smoothed.append((start_t, end_t, chosen_hz))
-        prev_hz = chosen_hz
+        recent_hz.append(chosen_hz)
 
     return smoothed
 
@@ -224,10 +226,10 @@ def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
 def analyze_with_swiftf0(
     file_path: str,
     sa_tonic: str = "C#",
-    min_note_duration_sec: float = 0.12,
+    min_note_duration_sec: float = 0.18,
     auto_detect_sa: bool = True,
     is_instrumental: bool = False,
-    merge_gap_sec: float = 0.10,
+    merge_gap_sec: float = 0.20,
     fmin: float = 80.0,
     fmax: float = 1000.0,
     confidence_threshold: float = 0.70,
