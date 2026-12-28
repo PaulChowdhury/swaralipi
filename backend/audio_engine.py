@@ -104,11 +104,12 @@ def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
 def analyze_audio(
     file_path: str,
     sa_tonic: str = "C#",
-    min_note_duration_sec: float = 0.12,
+    min_note_duration_sec: float = 0.06,
     use_hpss: bool = False,
     auto_detect_sa: bool = True,
+    auto_smoothing: bool = False,
     is_instrumental: bool = False,
-    merge_gap_sec: float = 0.10,
+    merge_gap_sec: float = 0.12,
 ) -> tuple[str, list[dict], dict]:
     """Analyze an audio file using SwiftF0 and return (detected_tonic, smoothed_swara_notes, debug)."""
     return analyze_with_swiftf0(
@@ -116,6 +117,7 @@ def analyze_audio(
         sa_tonic=sa_tonic,
         min_note_duration_sec=min_note_duration_sec,
         auto_detect_sa=auto_detect_sa,
+        auto_smoothing=auto_smoothing,
         is_instrumental=is_instrumental,
         merge_gap_sec=merge_gap_sec,
     )

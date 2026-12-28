@@ -18,9 +18,17 @@ export default function Sidebar({
   setIsInstrumental,
   smoothingMs,
   setSmoothingMs,
+  autoSmoothing,
+  setAutoSmoothing,
+  smoothingSuggestion,
   songTitle,
   onLoadDemo,
 }) {
+  const showSuggestion =
+    !autoSmoothing &&
+    smoothingSuggestion?.ms &&
+    Math.abs(smoothingSuggestion.ms - smoothingMs) >= 20;
+
   return (
     <aside className="lg:col-span-3 flex flex-col gap-4">
       <section className="bg-[#13161c] border border-[#222733] rounded-xl p-4 flex flex-col gap-3">
@@ -145,9 +153,24 @@ export default function Sidebar({
         </div>
 
         <div>
-          <div className="flex items-center justify-between text-[11px] mb-1">
+          <div className="flex items-center justify-between text-[11px] mb-1.5">
             <span className="text-gray-400">Note Smoothing</span>
-            <span className="text-amber-400 font-medium">{smoothingMs} ms</span>
+            <div className="flex items-center gap-2">
+              <span className="text-amber-400 font-medium">
+                {autoSmoothing ? `Auto (${smoothingMs} ms)` : `${smoothingMs} ms`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAutoSmoothing((v) => !v)}
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition ${
+                  autoSmoothing
+                    ? "bg-amber-500/20 border-amber-500/60 text-amber-300"
+                    : "bg-[#181c24] border-[#252b38] text-gray-400 hover:text-gray-200"
+                }`}
+              >
+                Auto
+              </button>
+            </div>
           </div>
           <input
             type="range"
@@ -155,9 +178,22 @@ export default function Sidebar({
             max={300}
             step={10}
             value={smoothingMs}
-            onChange={(e) => setSmoothingMs(Number(e.target.value))}
-            className="w-full swara-slider"
+            onChange={(e) => {
+              if (autoSmoothing) setAutoSmoothing(false);
+              setSmoothingMs(Number(e.target.value));
+            }}
+            className={`w-full swara-slider ${autoSmoothing ? "opacity-60" : ""}`}
           />
+          {showSuggestion && (
+            <button
+              type="button"
+              onClick={() => setSmoothingMs(smoothingSuggestion.ms)}
+              title={smoothingSuggestion.reason}
+              className="mt-2 w-full text-left text-[11px] px-2.5 py-1.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition"
+            >
+              Try {smoothingSuggestion.ms} ms smoothing
+            </button>
+          )}
         </div>
       </section>
 

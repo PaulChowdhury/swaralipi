@@ -37,9 +37,10 @@ def health_check():
 async def analyze(
     file: UploadFile = File(...),
     sa_tonic: str = Form("C#"),
-    min_note_duration: float = Form(0.12),
+    min_note_duration: float = Form(0.06),
     use_hpss: bool = Form(False),
     auto_detect_sa: str = Form("true"),
+    auto_smoothing: str = Form("false"),
     is_instrumental: str = Form("false"),
 ):
     suffix = os.path.splitext(file.filename or "audio.webm")[1] or ".webm"
@@ -48,6 +49,7 @@ async def analyze(
         tmp_path = tmp.name
 
     auto_detect = str(auto_detect_sa).strip().lower() in ("true", "1", "yes", "on")
+    auto_smooth = str(auto_smoothing).strip().lower() in ("true", "1", "yes", "on")
     instrumental = str(is_instrumental).strip().lower() in ("true", "1", "yes", "on")
 
     try:
@@ -57,6 +59,7 @@ async def analyze(
             min_note_duration_sec=min_note_duration,
             use_hpss=use_hpss,
             auto_detect_sa=auto_detect,
+            auto_smoothing=auto_smooth,
             is_instrumental=instrumental,
         )
         return {"sa_tonic": detected_tonic, "count": len(notes), "notes": notes, "debug": debug}

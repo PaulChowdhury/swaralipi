@@ -20,7 +20,9 @@ export default function App() {
   const [autoDetectSa, setAutoDetectSa] = useState(true);
   const [leadIsolation, setLeadIsolation] = useState(true);
   const [isInstrumental, setIsInstrumental] = useState(false);
-  const [smoothingMs, setSmoothingMs] = useState(120);
+  const [smoothingMs, setSmoothingMs] = useState(60);
+  const [autoSmoothing, setAutoSmoothing] = useState(true);
+  const [smoothingSuggestion, setSmoothingSuggestion] = useState(null);
 
   const [songTitle, setSongTitle] = useState(DEMO_TRACKS[0].title);
   const [subtitleMeta, setSubtitleMeta] = useState("Likely Raga: Yaman · Kalyan Thaat");
@@ -108,9 +110,10 @@ export default function App() {
     stopPlayback();
     setErrorMsg("");
     setLogs([]); // <-- fresh logs for each run
+    setSmoothingSuggestion(null);
     addLog(`Start analyze: title="${title}", blob=${blob.size} bytes`);
     addLog(
-      `Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${smoothingMs}`
+      `Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${smoothingMs}, autoSmoothing=${autoSmoothing}`
     );
     setStatus("Analyzing");
     try {
@@ -120,10 +123,22 @@ export default function App() {
         leadIsolation,
         smoothingMs / 1000,
         autoDetectSa,
-        isInstrumental
+        isInstrumental,
+        autoSmoothing
       );
       const effectiveTonic = autoDetectSa ? result.sa_tonic || tonic : tonic;
       if (autoDetectSa && result.sa_tonic) setTonic(result.sa_tonic);
+
+      if (result.debug?.suggested_smoothing_ms) {
+        const suggested = result.debug.suggested_smoothing_ms;
+        setSmoothingSuggestion({
+          ms: suggested,
+          reason: result.debug.smoothing_reason || "",
+        });
+        if (autoSmoothing) {
+          setSmoothingMs(suggested);
+        }
+      }
 
       const detected = (result.notes || []).map((n) => ({
         swara: n.swara || n.note || "Sa",
@@ -236,6 +251,7 @@ export default function App() {
     setTonic(demo.tonic);
     setNotes(demo.notes);
     setSelectedIdx(Math.min(2, demo.notes.length - 1));
+    setSmoothingSuggestion(null);
     setStatus("Ready");
   }
 
@@ -261,6 +277,9 @@ export default function App() {
           setIsInstrumental={setIsInstrumental}
           smoothingMs={smoothingMs}
           setSmoothingMs={setSmoothingMs}
+          autoSmoothing={autoSmoothing}
+          setAutoSmoothing={setAutoSmoothing}
+          smoothingSuggestion={smoothingSuggestion}
           songTitle={songTitle}
           onLoadDemo={handleLoadDemo}
         />
@@ -295,7 +314,7 @@ export default function App() {
             onDownloadPdf={handleDownloadPdf}
             onSelectNote={handleSelectNote}
             playbackMode={playbackMode}
-            setPlaybackMode={setPlaybackMode} 
+            setPlaybackMode={setPlaybackMode}
           />
         </section>
       </main>
