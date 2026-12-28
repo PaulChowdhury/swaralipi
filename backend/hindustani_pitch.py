@@ -247,33 +247,31 @@ def _center_sa_octave(sa_hz: float, pitches_hz: list[float]) -> float:
 def _smooth_octave_jumps(
     raw_notes: list[tuple[float, float, float]],
     max_jump_semitones: float = 10.5,
-    window: int = 9,
 ) -> list[tuple[float, float, float]]:
-    """Fold isolated ±12-semitone harmonic/taraf spikes back into the rolling melodic register."""
+    """Fold isolated ±12-semitone harmonic/taraf spikes back toward the global melodic center."""
     if len(raw_notes) < 2:
         return raw_notes
 
-    smoothed: list[tuple[float, float, float]] = [raw_notes[0]]
-    recent_hz: list[float] = [raw_notes[0][2]] if raw_notes[0][2] > 0 else []
+    valid_hz = [hz for (_, _, hz) in raw_notes if hz > 0]
+    if not valid_hz:
+        return raw_notes
 
-    for start_t, end_t, hz in raw_notes[1:]:
-        if hz <= 0 or not recent_hz:
+    global_ref_hz = float(np.median(valid_hz))
+    smoothed: list[tuple[float, float, float]] = []
+
+    for start_t, end_t, hz in raw_notes:
+        if hz <= 0:
             smoothed.append((start_t, end_t, hz))
-            if hz > 0:
-                recent_hz.append(hz)
             continue
 
-        ref_hz = float(np.median(recent_hz[-window:]))
         candidates = (hz, hz / 2.0, hz * 2.0)
         best_hz = min(
             candidates,
-            key=lambda c: abs(12.0 * np.log2(c / ref_hz)),
+            key=lambda c: abs(12.0 * np.log2(c / global_ref_hz)),
         )
-        orig_jump = abs(12.0 * np.log2(hz / ref_hz))
+        orig_jump = abs(12.0 * np.log2(hz / global_ref_hz))
         chosen_hz = best_hz if orig_jump > max_jump_semitones else hz
-
         smoothed.append((start_t, end_t, chosen_hz))
-        recent_hz.append(chosen_hz)
 
     return smoothed
 

@@ -164,10 +164,17 @@ export default function App() {
       setNotes(detected);
       setSelectedIdx(0);
       setSongTitle(title);
+      const thaatName = result.debug?.detected_thaat;
+      const thaatConf = result.debug?.thaat_confidence;
+      const thaatText = thaatName
+        ? ` · ${thaatName} Thaat${thaatConf != null ? ` (${Math.round(thaatConf * 100)}%)` : ""}`
+        : "";
+
+      setNotes(detected);
+      setSelectedIdx(0);
+      setSongTitle(title);
       setSubtitleMeta(
-        autoDetectSa
-          ? `Detected Tonic: ${effectiveTonic} · ${detected.length} Swaras`
-          : `Manual Tonic: ${effectiveTonic} · ${detected.length} Swaras`
+        `${autoDetectSa ? `Detected Tonic: ${effectiveTonic}` : `Manual Tonic: ${effectiveTonic}`}${thaatText} · ${detected.length} Swaras`
       );
       setStatus("Ready");
     } catch (err) {
