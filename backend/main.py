@@ -42,6 +42,7 @@ async def analyze(
     auto_detect_sa: str = Form("true"),
     auto_smoothing: str = Form("false"),
     is_instrumental: str = Form("false"),
+    raag_override: str = Form("Auto"),
 ):
     suffix = os.path.splitext(file.filename or "audio.webm")[1] or ".webm"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
@@ -51,6 +52,7 @@ async def analyze(
     auto_detect = str(auto_detect_sa).strip().lower() in ("true", "1", "yes", "on")
     auto_smooth = str(auto_smoothing).strip().lower() in ("true", "1", "yes", "on")
     instrumental = str(is_instrumental).strip().lower() in ("true", "1", "yes", "on")
+    raag = raag_override.strip() if raag_override else "Auto"
 
     try:
         detected_tonic, notes, debug = analyze_audio(
@@ -61,6 +63,7 @@ async def analyze(
             auto_detect_sa=auto_detect,
             auto_smoothing=auto_smooth,
             is_instrumental=instrumental,
+            raag_override=raag,
         )
         return {"sa_tonic": detected_tonic, "count": len(notes), "notes": notes, "debug": debug}
     finally:

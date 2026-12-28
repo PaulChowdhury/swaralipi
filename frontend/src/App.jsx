@@ -18,6 +18,7 @@ export default function App() {
   const [sheetView, setSheetView] = useState("phrase");
   const [tonic, setTonic] = useState("C#");
   const [autoDetectSa, setAutoDetectSa] = useState(true);
+  const [raagOverride, setRaagOverride] = useState("Auto");
   const [leadIsolation, setLeadIsolation] = useState(true);
   const [isInstrumental, setIsInstrumental] = useState(false);
   const [smoothingMs, setSmoothingMs] = useState(60);
@@ -113,7 +114,7 @@ export default function App() {
     setSmoothingSuggestion(null);
     addLog(`Start analyze: title="${title}", blob=${blob.size} bytes`);
     addLog(
-      `Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${smoothingMs}, autoSmoothing=${autoSmoothing}`
+      `Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, raag=${raagOverride}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${smoothingMs}, autoSmoothing=${autoSmoothing}`
     );
     setStatus("Analyzing");
     try {
@@ -124,7 +125,8 @@ export default function App() {
         smoothingMs / 1000,
         autoDetectSa,
         isInstrumental,
-        autoSmoothing
+        autoSmoothing,
+        raagOverride
       );
       const effectiveTonic = autoDetectSa ? result.sa_tonic || tonic : tonic;
       if (autoDetectSa && result.sa_tonic) setTonic(result.sa_tonic);
@@ -161,13 +163,13 @@ export default function App() {
         addLog(`Pitch stats: min=${minHz} Hz, median=${medHz} Hz, max=${maxHz} Hz, octaves=[${octs}]`);
       }
 
-      setNotes(detected);
-      setSelectedIdx(0);
-      setSongTitle(title);
       const thaatName = result.debug?.detected_thaat;
       const thaatConf = result.debug?.thaat_confidence;
+      const isManualRaag = raagOverride && raagOverride !== "Auto";
       const thaatText = thaatName
-        ? ` · ${thaatName} Thaat${thaatConf != null ? ` (${Math.round(thaatConf * 100)}%)` : ""}`
+        ? isManualRaag
+          ? ` · ${thaatName} (Locked)`
+          : ` · ${thaatName} Thaat${thaatConf != null ? ` (${Math.round(thaatConf * 100)}%)` : ""}`
         : "";
 
       setNotes(detected);
@@ -278,6 +280,8 @@ export default function App() {
           setTonic={setTonic}
           autoDetectSa={autoDetectSa}
           setAutoDetectSa={setAutoDetectSa}
+          raagOverride={raagOverride}
+          setRaagOverride={setRaagOverride}
           leadIsolation={leadIsolation}
           setLeadIsolation={setLeadIsolation}
           isInstrumental={isInstrumental}

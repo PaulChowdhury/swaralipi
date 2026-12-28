@@ -7,7 +7,8 @@ export async function analyzeAudio(
   minNoteDuration = 0.06,
   autoDetectSa = true,
   isInstrumental = false,
-  autoSmoothing = true
+  autoSmoothing = true,
+  raagOverride = "Auto"
 ) {
   const formData = new FormData();
   formData.append("file", audioBlob, "capture.webm");
@@ -17,6 +18,7 @@ export async function analyzeAudio(
   formData.append("auto_detect_sa", String(autoDetectSa));
   formData.append("is_instrumental", String(isInstrumental));
   formData.append("auto_smoothing", String(autoSmoothing));
+  formData.append("raag_override", raagOverride);
 
   const res = await fetch(`${API_BASE}/api/analyze`, {
     method: "POST",

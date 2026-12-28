@@ -210,7 +210,7 @@ def _detect_thaat(
             best_name = name
             best_scale = scale
 
-    # If fit is weak (< 0.55), fall back to Chromatic so we don't distort a mixed/chromatic clip
+    # If fit is weak (< 0.72), fall back to Chromatic so we don't distort a mixed/chromatic clip
     in_ratio = float(sum(hist_norm[pc] for pc in best_scale))
     if in_ratio < 0.72:
         return "Chromatic", set(range(12)), round(in_ratio, 2)
@@ -357,6 +357,7 @@ def analyze_with_swiftf0(
     auto_smoothing: bool = False,
     is_instrumental: bool = False,
     merge_gap_sec: float = 0.12,
+    raag_override: str = "Auto",
     fmin: float = 80.0,
     fmax: float = 1000.0,
     confidence_threshold: float = 0.45,
@@ -484,8 +485,21 @@ def analyze_with_swiftf0(
     sa_hz_before = sa_hz
     sa_hz = _center_sa_octave(sa_hz, raw_hz_list)
 
-    # Detect likely Thaat/Raag scale to softly snap boundary chatter
-    detected_thaat, allowed_semitones, thaat_confidence = _detect_thaat(valid_raw_notes, sa_hz)
+    # Use manual Raag/Thaat override if provided, otherwise auto-detect
+    override_clean = (raag_override or "Auto").strip()
+    if override_clean and override_clean != "Auto":
+        if override_clean == "Chromatic":
+            detected_thaat = "Chromatic"
+            allowed_semitones = set(range(12))
+            thaat_confidence = 1.0
+        elif override_clean in THAAT_SCALES:
+            detected_thaat = override_clean
+            allowed_semitones = THAAT_SCALES[override_clean]
+            thaat_confidence = 1.0
+        else:
+            detected_thaat, allowed_semitones, thaat_confidence = _detect_thaat(valid_raw_notes, sa_hz)
+    else:
+        detected_thaat, allowed_semitones, thaat_confidence = _detect_thaat(valid_raw_notes, sa_hz)
 
     # Convert to swaras and merge adjacent identical swaras across tiny gaps
     notes: list[dict] = []

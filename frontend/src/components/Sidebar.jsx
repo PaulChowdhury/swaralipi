@@ -1,6 +1,24 @@
 import React from "react";
 import { TONICS, DEMO_TRACKS } from "../constants/music";
 
+const RAAG_OPTIONS = [
+  "Auto",
+  "Megh Malhar",
+  "Bilawal",
+  "Kalyan (Yaman)",
+  "Khamaj",
+  "Kafi",
+  "Asavari",
+  "Bhairavi",
+  "Bhairav",
+  "Purvi",
+  "Marwa",
+  "Todi",
+  "Bhupali",
+  "Malkauns",
+  "Chromatic",
+];
+
 export default function Sidebar({
   sourceMode,
   setSourceMode,
@@ -12,6 +30,8 @@ export default function Sidebar({
   setTonic,
   autoDetectSa,
   setAutoDetectSa,
+  raagOverride,
+  setRaagOverride,
   leadIsolation,
   setLeadIsolation,
   isInstrumental,
@@ -131,6 +151,21 @@ export default function Sidebar({
               }`}
             />
           </button>
+        </div>
+
+        <div>
+          <label className="block text-[11px] text-gray-400 mb-1">Raag / Thaat Scale</label>
+          <select
+            value={raagOverride}
+            onChange={(e) => setRaagOverride(e.target.value)}
+            className="w-full bg-[#0f1217] border border-[#252b38] rounded-md px-2.5 py-2 text-xs text-gray-200 focus:outline-none focus:border-amber-500"
+          >
+            {RAAG_OPTIONS.map((raag) => (
+              <option key={raag} value={raag}>
+                {raag === "Auto" ? "Auto-Detect Thaat / Raag" : raag}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex items-center justify-between gap-2">

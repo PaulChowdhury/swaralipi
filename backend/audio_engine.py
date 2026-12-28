@@ -110,6 +110,7 @@ def analyze_audio(
     auto_smoothing: bool = False,
     is_instrumental: bool = False,
     merge_gap_sec: float = 0.12,
+    raag_override: str = "Auto",
 ) -> tuple[str, list[dict], dict]:
     """Analyze an audio file using SwiftF0 and return (detected_tonic, smoothed_swara_notes, debug)."""
     return analyze_with_swiftf0(
@@ -120,4 +121,5 @@ def analyze_audio(
         auto_smoothing=auto_smoothing,
         is_instrumental=is_instrumental,
         merge_gap_sec=merge_gap_sec,
+        raag_override=raag_override,
     )
