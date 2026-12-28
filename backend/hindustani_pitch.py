@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 import librosa
 import numpy as np
 import soundfile as sf
@@ -49,8 +50,8 @@ def _get_demucs_model():
     return _DEMUCS_MODEL
 
 
-def isolate_stems(input_path: str) -> tuple[str, np.ndarray, int]:
-    """Run Demucs once, save vocals to a 16kHz mono WAV, and return (tmp_wav_path, other_stem_mono, target_sr)."""
+def isolate_stems(input_path: str) -> tuple[str, np.ndarray, int, float]:
+    """Run Demucs once, save vocals to a 16kHz mono WAV, and return (tmp_wav_path, other_stem_mono, target_sr, audio_duration_sec)."""
     model = _get_demucs_model()
     target_sr = model.samplerate  # 44100 Hz for htdemucs
 
@@ -58,9 +59,19 @@ def isolate_stems(input_path: str) -> tuple[str, np.ndarray, int]:
     if y.ndim == 1:
         y = np.stack([y, y], axis=0)
 
+    audio_duration_sec = round(y.shape[1] / float(target_sr), 2)
+
     wav = torch.tensor(y, dtype=torch.float32).unsqueeze(0)  # (1, 2, N)
     with torch.no_grad():
-        sources = apply_model(model, wav, device="cpu", split=True, progress=False)[0]
+        sources = apply_model(
+            model,
+            wav,
+            device="cpu",
+            shifts=0,
+            split=True,
+            overlap=0.1,
+            progress=False,
+        )[0]
 
     # htdemucs source order: ['drums', 'bass', 'other', 'vocals']
     vocals_idx = model.sources.index("vocals")
@@ -74,7 +85,7 @@ def isolate_stems(input_path: str) -> tuple[str, np.ndarray, int]:
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
         tmp_wav = f.name
     sf.write(tmp_wav, vocals_16k, 16000)
-    return tmp_wav, other, target_sr
+    return tmp_wav, other, target_sr, audio_duration_sec
 
 
 def _detect_sa_from_drone(other_audio: np.ndarray, sr: int) -> tuple[str, float] | None:
@@ -180,14 +191,25 @@ def analyze_with_swiftf0(
     confidence_threshold: float = 0.70,
 ) -> tuple[str, list[dict]]:
     """Isolate vocals/accompaniment with Demucs, detect Sa from the drone stem, and track pitch with SwiftF0."""
+    t_total = time.perf_counter()
     swift_model = _get_swift_model()
 
     tmp_wav = None
     other_stem = None
     other_sr = 44100
+    audio_duration_sec = 0.0
+    demucs_sec = 0.0
+    swiftf0_sec = 0.0
+    sa_detect_sec = 0.0
+
     try:
-        tmp_wav, other_stem, other_sr = isolate_stems(file_path)
+        t0 = time.perf_counter()
+        tmp_wav, other_stem, other_sr, audio_duration_sec = isolate_stems(file_path)
+        demucs_sec = round(time.perf_counter() - t0, 2)
+
+        t0 = time.perf_counter()
         result = swift_model.detect_file(tmp_wav, fmin=fmin, fmax=fmax)
+        swiftf0_sec = round(time.perf_counter() - t0, 2)
     finally:
         if tmp_wav and os.path.exists(tmp_wav):
             os.remove(tmp_wav)
@@ -196,6 +218,7 @@ def analyze_with_swiftf0(
     timestamps = np.asarray(result.timestamps, dtype=float)
     confidence = np.asarray(result.confidence, dtype=float)
 
+    t0 = time.perf_counter()
     sa_source = "manual"
     if auto_detect_sa:
         drone_result = _detect_sa_from_drone(other_stem, other_sr)
@@ -208,8 +231,10 @@ def analyze_with_swiftf0(
     else:
         detected_tonic = sa_tonic
         sa_hz = TONIC_HZ_MAP.get(sa_tonic, 277.18)
+    sa_detect_sec = round(time.perf_counter() - t0, 2)
 
     # First pass: group consecutive voiced frames by quantized pitch (MIDI semitone)
+    t_seg = time.perf_counter()
     valid_raw_notes: list[tuple[float, float, float]] = []
     current_midi = None
     current_start = 0.0
@@ -248,16 +273,6 @@ def analyze_with_swiftf0(
     sa_hz_before = sa_hz
     sa_hz = _center_sa_octave(sa_hz, raw_hz_list)
 
-    LAST_DEBUG.clear()
-    LAST_DEBUG.update({
-        "tonic": detected_tonic,
-        "sa_source": sa_source,
-        "sa_before": round(float(sa_hz_before), 1),
-        "sa_after": round(float(sa_hz), 1),
-        "median_hz": round(float(np.median(raw_hz_list)), 1) if raw_hz_list else 0.0,
-        "note_count": len(raw_hz_list),
-    })
-
     # Convert to swaras and merge adjacent identical swaras across tiny gaps
     notes: list[dict] = []
     for start_t, end_t, avg_hz in valid_raw_notes:
@@ -282,7 +297,26 @@ def analyze_with_swiftf0(
                 "endTime": round(end_t, 2),
                 "duration": round(end_t - start_t, 2),
                 "avgHz": round(avg_hz, 1),
-                "cents": int(round((1200.0 * np.log2(avg_hz / sa_hz)) % 100 - 50)) if avg_hz > 0 else 0,
+                "cents": int(round(((1200.0 * np.log2(avg_hz / sa_hz) + 50.0) % 100.0) - 50.0)) if avg_hz > 0 else 0,
             })
+
+    segment_sec = round(time.perf_counter() - t_seg, 2)
+    total_sec = round(time.perf_counter() - t_total, 2)
+
+    LAST_DEBUG.clear()
+    LAST_DEBUG.update({
+        "tonic": detected_tonic,
+        "sa_source": sa_source,
+        "sa_before": round(float(sa_hz_before), 1),
+        "sa_after": round(float(sa_hz), 1),
+        "median_hz": round(float(np.median(raw_hz_list)), 1) if raw_hz_list else 0.0,
+        "note_count": len(notes),
+        "audio_duration_sec": audio_duration_sec,
+        "demucs_sec": demucs_sec,
+        "swiftf0_sec": swiftf0_sec,
+        "sa_detect_sec": sa_detect_sec,
+        "segment_sec": segment_sec,
+        "total_sec": total_sec,
+    })
 
     return detected_tonic, notes
