@@ -30,6 +30,22 @@ TONIC_HZ_MAP = {
 SWARA_ROMAN = ["Sa", "re", "Re", "ga", "Ga", "Ma", "Ma'", "Pa", "dha", "Dha", "ni", "Ni"]
 SWARA_DEVANAGARI = ["सा", "रे॒", "रे", "ग॒", "ग", "म", "म॑", "प", "ध॒", "ध", "नि॒", "नि"]
 
+# 10 standard Hindustani Thaats + common pentatonic scales (semitone offsets from Sa)
+THAAT_SCALES: dict[str, set[int]] = {
+    "Bilawal": {0, 2, 4, 5, 7, 9, 11},
+    "Kalyan (Yaman)": {0, 2, 4, 6, 7, 9, 11},
+    "Khamaj": {0, 2, 4, 5, 7, 9, 10},
+    "Kafi": {0, 2, 3, 5, 7, 9, 10},
+    "Asavari": {0, 2, 3, 5, 7, 8, 10},
+    "Bhairavi": {0, 1, 3, 5, 7, 8, 10},
+    "Bhairav": {0, 1, 4, 5, 7, 8, 11},
+    "Purvi": {0, 1, 4, 6, 7, 8, 11},
+    "Marwa": {0, 1, 4, 6, 7, 9, 11},
+    "Todi": {0, 1, 3, 6, 7, 8, 11},
+    "Bhupali": {0, 2, 4, 7, 9},
+    "Malkauns": {0, 3, 5, 8, 10},
+}
+
 _SWIFT_MODEL = None
 _DEMUCS_MODEL = None
 LAST_DEBUG: dict = {}
@@ -154,6 +170,51 @@ def _detect_sa_from_f0(pitch_hz: np.ndarray, confidence: np.ndarray) -> tuple[st
     return detected_tonic, TONIC_HZ_MAP[detected_tonic]
 
 
+def _detect_thaat(
+    raw_notes: list[tuple[float, float, float]],
+    sa_hz: float,
+) -> tuple[str, set[int], float]:
+    """Score Hindustani Thaats/pentatonic scales against a duration-weighted pitch-class histogram."""
+    if not raw_notes or sa_hz <= 0:
+        return "Chromatic", set(range(12)), 0.0
+
+    hist = np.zeros(12, dtype=float)
+    for start_t, end_t, hz in raw_notes:
+        if hz <= 0:
+            continue
+        dur = max(0.01, end_t - start_t)
+        total_cents = 1200.0 * np.log2(hz / sa_hz)
+        pc = int(np.round(total_cents / 100.0)) % 12
+        hist[pc] += dur
+
+    total_dur = float(np.sum(hist))
+    if total_dur <= 0:
+        return "Chromatic", set(range(12)), 0.0
+
+    hist_norm = hist / total_dur
+
+    best_name = "Chromatic"
+    best_scale = set(range(12))
+    best_score = -1.0
+
+    for name, scale in THAAT_SCALES.items():
+        in_scale = sum(hist_norm[pc] for pc in scale)
+        out_scale = 1.0 - in_scale
+        # Mild penalty for pentatonic scales only fitting 5 notes when many others are present
+        score = in_scale - 0.55 * out_scale
+        if score > best_score:
+            best_score = score
+            best_name = name
+            best_scale = scale
+
+    # If fit is weak (< 0.55), fall back to Chromatic so we don't distort a mixed/chromatic clip
+    in_ratio = float(sum(hist_norm[pc] for pc in best_scale))
+    if in_ratio < 0.72:
+        return "Chromatic", set(range(12)), round(in_ratio, 2)
+
+    return best_name, best_scale, round(in_ratio, 2)
+
+
 def format_swara(base: str, octave: int, script: str = "roman") -> str:
     if script == "devanagari":
         if octave < 0:
@@ -185,8 +246,8 @@ def _center_sa_octave(sa_hz: float, pitches_hz: list[float]) -> float:
 
 def _smooth_octave_jumps(
     raw_notes: list[tuple[float, float, float]],
-    max_jump_semitones: float = 7.0,
-    window: int = 5,
+    max_jump_semitones: float = 10.5,
+    window: int = 9,
 ) -> list[tuple[float, float, float]]:
     """Fold isolated ±12-semitone harmonic/taraf spikes back into the rolling melodic register."""
     if len(raw_notes) < 2:
@@ -255,11 +316,35 @@ def _suggest_note_smoothing_ms(
     return ms, reason
 
 
-def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
+def hz_to_swara(
+    hz: float,
+    sa_hz: float,
+    allowed_semitones: set[int] | None = None,
+    duration_sec: float = 0.0,
+) -> tuple[int, int]:
     total_cents = 1200.0 * np.log2(hz / sa_hz)
     nearest_semitone = int(np.round(total_cents / 100.0))
+    cents_off = abs(total_cents - nearest_semitone * 100.0)
     octave = nearest_semitone // 12
     semitone_idx = nearest_semitone % 12
+
+    # Soft scale snapping: snap borderline/short notes into the detected Thaat/Raag,
+    # but allow sustained, tightly-tuned out-of-scale (vivadi/accidental) notes through.
+    if allowed_semitones and semitone_idx not in allowed_semitones:
+        is_strong_accidental = duration_sec >= 0.25 and cents_off <= 25.0
+        if not is_strong_accidental:
+            best_semi = min(
+                allowed_semitones,
+                key=lambda s: min(abs(s - semitone_idx), 12 - abs(s - semitone_idx)),
+            )
+            # Adjust octave if wrapping across Sa/Ni boundary
+            diff = best_semi - semitone_idx
+            if diff > 6:
+                octave -= 1
+            elif diff < -6:
+                octave += 1
+            semitone_idx = best_semi
+
     return semitone_idx, octave
 
 
@@ -335,7 +420,7 @@ def analyze_with_swiftf0(
         smooth_hz[voiced_mask] = median_filter(pitch_hz[voiced_mask], size=3)
 
     # First pass: group consecutive voiced frames by quantized pitch (MIDI semitone)
-    # with a small hysteresis so brief vibrato/meend dips don't split Ga/ga or Ma/Pa
+    # with hysteresis so brief vibrato/meend dips don't split Ga/ga or Ma/Pa
     t_seg = time.perf_counter()
     valid_raw_notes: list[tuple[float, float, float]] = []
     current_midi = None
@@ -343,7 +428,7 @@ def analyze_with_swiftf0(
     current_hz_values: list[float] = []
     pending_midi = None
     pending_count = 0
-    MIN_SWITCH_FRAMES = 3  # require 3 consecutive frames before switching pitch
+    MIN_SWITCH_FRAMES = 4  # require 4 consecutive frames before switching pitch
 
     def flush(end_t: float):
         nonlocal current_midi, current_hz_values, pending_midi, pending_count
@@ -398,10 +483,19 @@ def analyze_with_swiftf0(
     sa_hz_before = sa_hz
     sa_hz = _center_sa_octave(sa_hz, raw_hz_list)
 
+    # Detect likely Thaat/Raag scale to softly snap boundary chatter
+    detected_thaat, allowed_semitones, thaat_confidence = _detect_thaat(valid_raw_notes, sa_hz)
+
     # Convert to swaras and merge adjacent identical swaras across tiny gaps
     notes: list[dict] = []
     for start_t, end_t, avg_hz in valid_raw_notes:
-        semitone_idx, octave = hz_to_swara(avg_hz, sa_hz)
+        dur = end_t - start_t
+        semitone_idx, octave = hz_to_swara(
+            avg_hz,
+            sa_hz,
+            allowed_semitones=allowed_semitones,
+            duration_sec=dur,
+        )
         swara_roman = format_swara(SWARA_ROMAN[semitone_idx], octave, "roman")
         swara_devanagari = format_swara(SWARA_DEVANAGARI[semitone_idx], octave, "devanagari")
 
@@ -420,24 +514,27 @@ def analyze_with_swiftf0(
                 "octave": octave,
                 "startTime": round(start_t, 2),
                 "endTime": round(end_t, 2),
-                "duration": round(end_t - start_t, 2),
+                "duration": round(dur, 2),
                 "avgHz": round(avg_hz, 1),
                 "cents": int(round(((1200.0 * np.log2(avg_hz / sa_hz) + 50.0) % 100.0) - 50.0)) if avg_hz > 0 else 0,
             })
 
-    # Drop isolated <=0.10s octave spikes (e.g., stray sympathetic-string harmonics)
+    # Drop isolated <=0.12s spikes where both neighbors sit close together
     cleaned: list[dict] = []
     for i, n in enumerate(notes):
         if (
             0 < i < len(notes) - 1
-            and n["duration"] <= 0.10
+            and n["duration"] <= 0.12
             and n["avgHz"] > 0
             and notes[i - 1]["avgHz"] > 0
             and notes[i + 1]["avgHz"] > 0
         ):
             prev_jump = abs(12.0 * np.log2(n["avgHz"] / notes[i - 1]["avgHz"]))
             next_jump = abs(12.0 * np.log2(n["avgHz"] / notes[i + 1]["avgHz"]))
-            if prev_jump >= 10.0 and next_jump >= 10.0:
+            neighbor_gap = abs(12.0 * np.log2(notes[i - 1]["avgHz"] / notes[i + 1]["avgHz"]))
+            if (prev_jump >= 10.0 and next_jump >= 10.0) or (
+                prev_jump >= 5.5 and next_jump >= 5.5 and neighbor_gap <= 2.5
+            ):
                 continue
         cleaned.append(n)
     notes = cleaned
@@ -453,6 +550,8 @@ def analyze_with_swiftf0(
         "sa_before": round(float(sa_hz_before), 1),
         "sa_after": round(float(sa_hz), 1),
         "median_hz": round(float(np.median(raw_hz_list)), 1) if raw_hz_list else 0.0,
+        "detected_thaat": detected_thaat,
+        "thaat_confidence": thaat_confidence,
         "note_count": len(notes),
         "audio_duration_sec": audio_duration_sec,
         "demucs_sec": demucs_sec,
