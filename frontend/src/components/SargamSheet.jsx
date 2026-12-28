@@ -80,25 +80,25 @@ export default function SargamSheet({
           <div className="flex items-center bg-[#0f1217] border border-[#252b38] rounded-lg p-0.5 text-xs">
             <button
               type="button"
-              onClick={() => setPlaybackMode("notes")}
+              onClick={() => setPlaybackMode("sitar")}
               className={`px-2.5 py-1 rounded-md transition ${
-                playbackMode === "notes"
+                playbackMode === "sitar"
                   ? "bg-amber-500/20 text-amber-300 font-medium"
                   : "text-gray-400 hover:text-gray-200"
               }`}
             >
-              Notes
+              Sitar
             </button>
             <button
               type="button"
-              onClick={() => setPlaybackMode("glide")}
+              onClick={() => setPlaybackMode("violin")}
               className={`px-2.5 py-1 rounded-md transition ${
-                playbackMode === "glide"
+                playbackMode === "violin"
                   ? "bg-emerald-500/20 text-emerald-300 font-medium"
                   : "text-gray-400 hover:text-gray-200"
               }`}
             >
-              Glide
+              Violin
             </button>
           </div>
           <button

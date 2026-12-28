@@ -10,7 +10,7 @@ import Footer from "./components/Footer";
 import Modals from "./components/Modals";
 import LogPanel from "./components/LogPanel";
 import AnalyzeProgressModal from "./components/AnalyzeProgressModal";
-import { playSingleTone, playContourGlide } from "./utils/audioPlayer";
+import { playSingleTone, playSequence } from "./utils/audioPlayer";
 
 export default function App() {
   const [sourceMode, setSourceMode] = useState("tab");
@@ -40,7 +40,7 @@ export default function App() {
   const audioCtxRef = useRef(null);
   const stopPlayRef = useRef(null);
   const playTimerRef = useRef(null);
-  const [playbackMode, setPlaybackMode] = useState("glide"); // "glide" | "notes"
+  const [playbackMode, setPlaybackMode] = useState("sitar"); // "sitar" | "violin"
 
   const [logs, setLogs] = useState([]);
 
@@ -82,7 +82,7 @@ export default function App() {
 
   function handleSelectNote(idx, note) {
     setSelectedIdx(idx);
-    if (note?.hz > 0) playSingleTone(audioCtxRef, note.hz, 0.32);
+    if (note?.hz > 0) playSingleTone(audioCtxRef, note.hz, 0.45, playbackMode);
   }
 
   function handlePlayNotes() {
@@ -93,22 +93,9 @@ export default function App() {
     if (!notes.length) return;
     setIsPlaying(true);
 
-    if (playbackMode === "notes") {
-      let i = 0;
-      const step = () => {
-        if (i >= notes.length) return stopPlayback();
-        setSelectedIdx(i);
-        playSingleTone(audioCtxRef, notes[i].hz, 0.36);
-        i += 1;
-        playTimerRef.current = setTimeout(step, 420);
-      };
-      step();
-      return;
-    }
-
-    stopPlayRef.current = playContourGlide(audioCtxRef, notes, {
-      stepMs: 420,
-      glideRatio: 0.35,
+    stopPlayRef.current = playSequence(audioCtxRef, notes, {
+      instrument: playbackMode,
+      stepMs: 380,
       onNoteIndex: (idx) => setSelectedIdx(idx),
       onComplete: () => {
         stopPlayRef.current = null;
