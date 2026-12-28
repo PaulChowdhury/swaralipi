@@ -78,20 +78,32 @@ def isolate_stems(input_path: str) -> tuple[str, np.ndarray, int]:
 
 
 def _detect_sa_from_drone(other_audio: np.ndarray, sr: int) -> tuple[str, float] | None:
-    """Detect Sa from the tanpura/accompaniment ('other') stem using a CQT chroma energy histogram."""
+    """Detect Sa from the tanpura/accompaniment ('other') stem using a fast Sa+Pa CQT chroma score."""
     if other_audio is None or len(other_audio) < sr * 0.5:
         return None
 
     rms = float(np.sqrt(np.mean(other_audio ** 2)))
     if rms < 1e-4:
-        # Stem is essentially silent (e.g., unaccompanied a cappella)
         return None
 
-    chroma = librosa.feature.chroma_cqt(y=other_audio, sr=sr, bins_per_octave=36)
-    # Sum energy across time for each of the 12 pitch classes (C=0 .. B=11)
+    # Downsample to 11025 Hz so CQT chroma runs in ~1s instead of minutes
+    y_ds = librosa.resample(other_audio, orig_sr=sr, target_sr=11025)
+    # Use only the middle up to 15 seconds if the clip is long
+    max_samples = 11025 * 15
+    if len(y_ds) > max_samples:
+        start = (len(y_ds) - max_samples) // 2
+        y_ds = y_ds[start : start + max_samples]
+
+    chroma = librosa.feature.chroma_cqt(y=y_ds, sr=11025, bins_per_octave=24)
     energy_per_pc = np.sum(chroma, axis=1)
 
-    best_pc = int(np.argmax(energy_per_pc))
+    # A true Hindustani Sa has strong energy on BOTH Sa (pc) and Pa (pc + 7)
+    scores = np.array([
+        energy_per_pc[pc] + 0.65 * energy_per_pc[(pc + 7) % 12]
+        for pc in range(12)
+    ])
+
+    best_pc = int(np.argmax(scores))
     detected_tonic = TONIC_NAMES[best_pc]
     return detected_tonic, TONIC_HZ_MAP[detected_tonic]
 
