@@ -282,7 +282,7 @@ export default function App() {
       <AnalyzeProgressModal isOpen={status === "Analyzing"} />
 
       <Modals
-        status={status}
+        status={status === "Analyzing" ? "Ready" : status}
         isExportingPdf={isExportingPdf}
         leadIsolation={leadIsolation}
         elapsedSec={elapsedSec}
