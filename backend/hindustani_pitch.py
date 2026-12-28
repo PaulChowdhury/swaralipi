@@ -182,6 +182,36 @@ def _center_sa_octave(sa_hz: float, pitches_hz: list[float]) -> float:
         sa_hz *= 2.0
     return sa_hz
 
+def _smooth_octave_jumps(
+    raw_notes: list[tuple[float, float, float]],
+    max_jump_semitones: float = 7.0,
+) -> list[tuple[float, float, float]]:
+    """Fold isolated ±12-semitone harmonic/taraf spikes back into the running melodic register."""
+    if len(raw_notes) < 2:
+        return raw_notes
+
+    smoothed: list[tuple[float, float, float]] = [raw_notes[0]]
+    prev_hz = raw_notes[0][2]
+
+    for start_t, end_t, hz in raw_notes[1:]:
+        if hz <= 0 or prev_hz <= 0:
+            smoothed.append((start_t, end_t, hz))
+            continue
+
+        # Test candidates: original, one octave down, one octave up
+        candidates = (hz, hz / 2.0, hz * 2.0)
+        best_hz = min(
+            candidates,
+            key=lambda c: abs(12.0 * np.log2(c / prev_hz)),
+        )
+        # Only fold if the original jump was larger than max_jump_semitones
+        orig_jump = abs(12.0 * np.log2(hz / prev_hz))
+        chosen_hz = best_hz if orig_jump > max_jump_semitones else hz
+
+        smoothed.append((start_t, end_t, chosen_hz))
+        prev_hz = chosen_hz
+
+    return smoothed
 
 def hz_to_swara(hz: float, sa_hz: float) -> tuple[int, int]:
     total_cents = 1200.0 * np.log2(hz / sa_hz)
@@ -284,6 +314,9 @@ def analyze_with_swiftf0(
     if len(timestamps) > 0:
         flush(float(timestamps[-1]))
 
+    if is_instrumental:
+        valid_raw_notes = _smooth_octave_jumps(valid_raw_notes)
+    
     # Center Sa into Madhya saptak based on the median detected note pitch
     raw_hz_list = [avg_hz for (_, _, avg_hz) in valid_raw_notes]
     sa_hz_before = sa_hz

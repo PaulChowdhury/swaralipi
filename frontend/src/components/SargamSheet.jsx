@@ -2,6 +2,19 @@ import React from "react";
 import { TAAL_CONFIG } from "../constants/music";
 import { formatSwara, formatTimeMMSS } from "../utils/notation";
 
+function getOctaveAccent(octave) {
+  if (octave > 0) return "bg-amber-400/80";
+  if (octave < 0) return "bg-sky-400/80";
+  return "bg-emerald-400/70";
+}
+
+function getDurationPx(note, hasRealTimestamps) {
+  if (!hasRealTimestamps) return 56;
+  const dur = Number(note.duration ?? 0.35);
+  // Scale linearly: 0.2s -> ~56px, 0.5s -> ~86px, 1.0s -> ~136px, capped at 220px
+  return Math.max(52, Math.min(220, Math.round(36 + dur * 100)));
+}
+
 export default function SargamSheet({
   songTitle,
   subtitleMeta,
@@ -116,23 +129,41 @@ export default function SargamSheet({
               <span className="text-[11px] font-mono text-gray-500 w-10 shrink-0">
                 {hasRealTimestamps ? formatTimeMMSS(row.time) : `P${rIdx + 1}`}
               </span>
-              <div className="flex flex-wrap gap-2 flex-1">
+              <div className="flex flex-wrap gap-1.5 flex-1">
                 {row.items.map((n, j) => {
                   const idx = row.startIdx + j;
                   const isSelected = idx === selectedIdx;
+                  const widthPx = getDurationPx(n, hasRealTimestamps);
+                  const durLabel =
+                    hasRealTimestamps && n.duration ? `${Number(n.duration).toFixed(1)}s` : null;
+
                   return (
                     <button
                       key={idx}
                       onClick={() => onSelectNote(idx, n)}
-                      className={`relative min-w-[3.25rem] px-3 h-10 rounded-lg border text-sm font-semibold transition flex flex-col items-center justify-center ${
+                      style={{ width: `${widthPx}px` }}
+                      title={`${formatSwara(n, script)} · ${n.hz ? `${n.hz} Hz` : ""}${durLabel ? ` · ${durLabel}` : ""}`}
+                      className={`relative overflow-hidden h-12 rounded-lg border text-sm font-semibold transition flex flex-col items-center justify-center shrink-0 ${
                         isSelected
                           ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
                           : "bg-[#181c24] border-[#262c3a] text-gray-100 hover:border-gray-500"
                       }`}
                     >
-                      {n.octave > 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mb-0.5" />}
-                      <span className="leading-none">{formatSwara(n, script)}</span>
-                      {n.octave < 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mt-0.5" />}
+                      <span
+                        className={`absolute top-0 left-0 right-0 h-1 ${
+                          isSelected ? "bg-amber-400" : getOctaveAccent(n.octave)
+                        }`}
+                      />
+                      <div className="flex flex-col items-center justify-center leading-none mt-0.5">
+                        {n.octave > 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mb-0.5" />}
+                        <span className="leading-none">{formatSwara(n, script)}</span>
+                        {n.octave < 0 && <span className="w-1 h-1 rounded-full bg-sky-400 mt-0.5" />}
+                      </div>
+                      {durLabel && (
+                        <span className="text-[9px] font-mono text-gray-500 mt-0.5 leading-none">
+                          {durLabel}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -188,15 +219,20 @@ export default function SargamSheet({
                           <button
                             key={bIdx}
                             onClick={() => onSelectNote(idx, n)}
-                            className={`relative h-10 rounded-md border text-xs font-semibold transition flex flex-col items-center justify-center ${
+                            className={`relative overflow-hidden h-10 rounded-md border text-xs font-semibold transition flex flex-col items-center justify-center ${
                               isSelected
                                 ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
                                 : "bg-[#181c24] border-[#262c3a] text-gray-100 hover:border-gray-500"
                             }`}
                           >
+                            <span
+                              className={`absolute top-0 left-0 right-0 h-0.5 ${
+                                isSelected ? "bg-amber-400" : getOctaveAccent(n.octave)
+                              }`}
+                            />
                             {n.octave > 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mb-0.5" />}
                             <span className="leading-none">{formatSwara(n, script)}</span>
-                            {n.octave < 0 && <span className="w-1 h-1 rounded-full bg-amber-400 mt-0.5" />}
+                            {n.octave < 0 && <span className="w-1 h-1 rounded-full bg-sky-400 mt-0.5" />}
                           </button>
                         );
                       })}
@@ -215,10 +251,24 @@ export default function SargamSheet({
         </div>
       )}
 
-      <div className="text-[11px] text-gray-500 border-t border-[#1f2430] pt-3">
-        <span className="text-gray-300">re ga dha ni</span> = Komal (Flat) ·{" "}
-        <span className="text-amber-400">Ma&apos;</span> = Tivra (Sharp) ·{" "}
-        <span className="text-amber-400">●</span> Dot Below = Mandra · Dot Above = Taar
+      <div className="text-[11px] text-gray-500 border-t border-[#1f2430] pt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>
+          <span className="text-gray-300">re ga dha ni</span> = Komal (Flat)
+        </span>
+        <span>·</span>
+        <span>
+          <span className="text-amber-400">Ma&apos;</span> = Tivra (Sharp)
+        </span>
+        <span>·</span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-sky-400/80" /> Mandra
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-emerald-400/70" /> Madhya
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-amber-400/80" /> Taar
+        </span>
       </div>
     </div>
   );

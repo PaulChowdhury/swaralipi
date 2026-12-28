@@ -141,6 +141,7 @@ export default function App() {
       const detected = (result.notes || []).map((n) => ({
         swara: n.swara || n.note || "Sa",
         time: n.startTime ?? n.time ?? 0,
+        duration: n.duration ?? 0.35,
         hz: n.avgHz ?? n.hz ?? 0,
         cents: n.cents ?? 0,
         octave: n.octave ?? 0,

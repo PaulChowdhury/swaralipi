@@ -24,7 +24,7 @@ export function playSingleTone(audioCtxRef, hz, durationSec = 0.35) {
 
 export function playContourGlide(audioCtxRef, notes, {
   stepMs = 420,
-  glideRatio = 0.35, // 35% of each note spent gliding in from the previous pitch
+  glideRatio = 0.28, // percentage of each note spent gliding in from the previous pitch
   onNoteIndex,
   onComplete,
 } = {}) {
@@ -39,8 +39,6 @@ export function playContourGlide(audioCtxRef, notes, {
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-
-  // Warm triangle + subtle low-pass feels much closer to vocal/tanpura-friendly tone than sine
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
   filter.frequency.value = 1400;
@@ -51,40 +49,62 @@ export function playContourGlide(audioCtxRef, notes, {
   gain.connect(ctx.destination);
 
   const now = ctx.currentTime + 0.03;
-  const stepSec = stepMs / 1000;
-  const glideSec = stepSec * glideRatio;
+  const defaultStepSec = stepMs / 1000;
+  const useRealTiming = notes.some((n) => (n.time ?? n.startTime ?? 0) > 0);
+  const baseStart = useRealTiming ? (notes[0].time ?? notes[0].startTime ?? 0) : 0;
 
   const firstHz = notes[0].hz > 0 ? notes[0].hz : 220;
   osc.frequency.setValueAtTime(firstHz, now);
 
-  // Soft fade in
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.22, now + 0.06);
+  gain.gain.exponentialRampToValueAtTime(0.22, now + 0.04);
 
-  // Schedule smooth meend glides across every note
   const timers = [];
+  let maxEndSec = 0;
+
   notes.forEach((note, idx) => {
-    const noteStart = now + idx * stepSec;
+    const startOffset = useRealTiming
+      ? Math.max(0, (note.time ?? note.startTime ?? 0) - baseStart)
+      : idx * defaultStepSec;
+    const rawDur = useRealTiming
+      ? (note.duration ?? (notes[idx + 1] ? (notes[idx + 1].time ?? notes[idx + 1].startTime ?? 0) - (note.time ?? note.startTime ?? 0) : defaultStepSec))
+      : defaultStepSec;
+    const noteDur = Math.max(0.12, Math.min(rawDur, 4.0));
+    const noteStart = now + startOffset;
+    const noteEnd = noteStart + noteDur;
+    const glideSec = Math.min(0.12, noteDur * glideRatio);
     const hz = note.hz > 0 ? note.hz : firstHz;
 
     if (idx > 0) {
-      // Glide smoothly from previous note into this note over glideSec
-      osc.frequency.exponentialRampToValueAtTime(hz, noteStart + glideSec);
-      // Hold steady on the target swara for the rest of the step
-      osc.frequency.setValueAtTime(hz, noteStart + stepSec);
+      const prevNote = notes[idx - 1];
+      const prevEndOffset = useRealTiming
+        ? Math.max(0, (prevNote.time ?? prevNote.startTime ?? 0) - baseStart + (prevNote.duration ?? defaultStepSec))
+        : idx * defaultStepSec;
+      const gap = startOffset - prevEndOffset;
+
+      if (gap > 0.15) {
+        // Brief pause between phrases: dip volume gently and jump cleanly
+        gain.gain.setTargetAtTime(0.0001, now + prevEndOffset, 0.02);
+        osc.frequency.setValueAtTime(hz, noteStart);
+        gain.gain.setTargetAtTime(0.22, noteStart, 0.025);
+      } else {
+        // Connected phrase: smooth meend glide into the next swara
+        osc.frequency.exponentialRampToValueAtTime(hz, noteStart + glideSec);
+        osc.frequency.setValueAtTime(hz, noteEnd);
+      }
     }
 
-    // Sync UI highlight + playhead
+    maxEndSec = Math.max(maxEndSec, startOffset + noteDur);
+
     timers.push(
       setTimeout(() => {
         onNoteIndex?.(idx);
-      }, idx * stepMs)
+      }, startOffset * 1000)
     );
   });
 
-  // Soft fade out at the end
-  const endTime = now + notes.length * stepSec;
-  gain.gain.setValueAtTime(0.22, endTime - 0.08);
+  const endTime = now + maxEndSec;
+  gain.gain.setValueAtTime(0.22, Math.max(now + 0.05, endTime - 0.06));
   gain.gain.exponentialRampToValueAtTime(0.0001, endTime + 0.05);
 
   osc.start(now);
@@ -93,10 +113,9 @@ export function playContourGlide(audioCtxRef, notes, {
   timers.push(
     setTimeout(() => {
       onComplete?.();
-    }, notes.length * stepMs + 60)
+    }, maxEndSec * 1000 + 60)
   );
 
-  // Return a clean stop/cancel function
   return () => {
     timers.forEach(clearTimeout);
     try {
