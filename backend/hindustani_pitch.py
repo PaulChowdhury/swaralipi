@@ -7,6 +7,7 @@ import soundfile as sf
 import torch
 from demucs import pretrained
 from demucs.apply import apply_model
+from scipy.ndimage import median_filter
 from swift_f0 import SwiftF0
 
 TONIC_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -269,7 +270,7 @@ def analyze_with_swiftf0(
     auto_detect_sa: bool = True,
     auto_smoothing: bool = False,
     is_instrumental: bool = False,
-    merge_gap_sec: float = 0.25,
+    merge_gap_sec: float = 0.12,
     fmin: float = 80.0,
     fmax: float = 1000.0,
     confidence_threshold: float = 0.45,
@@ -327,15 +328,25 @@ def analyze_with_swiftf0(
         sa_hz = TONIC_HZ_MAP.get(sa_tonic, 277.18)
     sa_detect_sec = round(time.perf_counter() - t0, 2)
 
+    # Light 3-frame median filter on voiced pitch to curb 1-frame Ma/Pa and Ga/ga chatter
+    voiced_mask = np.isfinite(pitch_hz) & (pitch_hz > 0) & (confidence >= confidence_threshold)
+    smooth_hz = pitch_hz.copy()
+    if np.sum(voiced_mask) >= 3:
+        smooth_hz[voiced_mask] = median_filter(pitch_hz[voiced_mask], size=3)
+
     # First pass: group consecutive voiced frames by quantized pitch (MIDI semitone)
+    # with a small hysteresis so brief vibrato/meend dips don't split Ga/ga or Ma/Pa
     t_seg = time.perf_counter()
     valid_raw_notes: list[tuple[float, float, float]] = []
     current_midi = None
     current_start = 0.0
     current_hz_values: list[float] = []
+    pending_midi = None
+    pending_count = 0
+    MIN_SWITCH_FRAMES = 3  # require 3 consecutive frames before switching pitch
 
     def flush(end_t: float):
-        nonlocal current_midi, current_hz_values
+        nonlocal current_midi, current_hz_values, pending_midi, pending_count
         if current_midi is not None and current_hz_values:
             if (end_t - current_start) >= min_note_duration_sec:
                 valid_raw_notes.append(
@@ -343,21 +354,38 @@ def analyze_with_swiftf0(
                 )
         current_midi = None
         current_hz_values = []
+        pending_midi = None
+        pending_count = 0
 
-    for i, hz in enumerate(pitch_hz):
+    for i, hz in enumerate(smooth_hz):
         t = float(timestamps[i])
         if not np.isfinite(hz) or hz <= 0 or confidence[i] < confidence_threshold:
             flush(t)
             continue
 
         midi_note = int(np.round(69.0 + 12.0 * np.log2(hz / 440.0)))
-        if midi_note != current_midi:
-            flush(t)
+        if current_midi is None:
             current_midi = midi_note
             current_start = t
             current_hz_values = [float(hz)]
-        else:
+        elif midi_note == current_midi:
+            pending_midi = None
+            pending_count = 0
             current_hz_values.append(float(hz))
+        else:
+            if midi_note == pending_midi:
+                pending_count += 1
+            else:
+                pending_midi = midi_note
+                pending_count = 1
+
+            if pending_count >= MIN_SWITCH_FRAMES:
+                flush(t)
+                current_midi = midi_note
+                current_start = t
+                current_hz_values = [float(hz)]
+            else:
+                current_hz_values.append(float(hz))
 
     if len(timestamps) > 0:
         flush(float(timestamps[-1]))
