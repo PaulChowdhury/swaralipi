@@ -34,6 +34,10 @@ export default function SargamSheet({
   onSelectNote,
   playbackMode,
   setPlaybackMode,
+  hasAudio,
+  onOpenReanalyze,
+  compareCount = 0,
+  onOpenCompare,
 }) {
   return (
     <div className="bg-[#13161c] border border-[#222733] rounded-xl p-5 flex flex-col gap-4">
@@ -101,6 +105,24 @@ export default function SargamSheet({
               Notes
             </button>
           </div>
+          {hasAudio && (
+            <button
+              type="button"
+              onClick={onOpenReanalyze}
+              className="px-3 py-1.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-xs text-amber-300 font-semibold transition"
+            >
+              ↻ Reanalyze
+            </button>
+          )}
+          {compareCount >= 2 && (
+            <button
+              type="button"
+              onClick={onOpenCompare}
+              className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200 font-medium transition"
+            >
+              Compare ({compareCount})
+            </button>
+          )}
           <button
             onClick={onCopy}
             className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"

@@ -10,6 +10,8 @@ import Footer from "./components/Footer";
 import Modals from "./components/Modals";
 import LogPanel from "./components/LogPanel";
 import AnalyzeProgressModal from "./components/AnalyzeProgressModal";
+import ReanalyzeModal from "./components/ReanalyzeModal";
+import CompareView from "./components/CompareView";
 import { playSingleTone, playSequence } from "./utils/audioPlayer";
 
 export default function App() {
@@ -24,6 +26,13 @@ export default function App() {
   const [smoothingMs, setSmoothingMs] = useState(60);
   const [autoSmoothing, setAutoSmoothing] = useState(true);
   const [smoothingSuggestion, setSmoothingSuggestion] = useState(null);
+
+  const [lastAudioBlob, setLastAudioBlob] = useState(null);
+  const [lastAudioTitle, setLastAudioTitle] = useState("");
+  const [analysisHistory, setAnalysisHistory] = useState([]);
+  const [isReanalyzeOpen, setIsReanalyzeOpen] = useState(false);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [playingRunId, setPlayingRunId] = useState(null);
 
   const [songTitle, setSongTitle] = useState(DEMO_TRACKS[0].title);
   const [subtitleMeta, setSubtitleMeta] = useState("Likely Raga: Yaman · Kalyan Thaat");
@@ -81,6 +90,7 @@ export default function App() {
       stopPlayRef.current = null;
     }
     setIsPlaying(false);
+    setPlayingRunId(null);
   }
 
   function handleSelectNote(idx, note) {
@@ -107,38 +117,95 @@ export default function App() {
     });
   }
 
-  async function processAudioBlob(blob, title = "Captured Recording") {
+  function handlePlayCompareRun(run) {
+    if (playingRunId === run.id) {
+      stopPlayback();
+      return;
+    }
+    stopPlayback();
+    if (!run?.notes?.length) return;
+    setPlayingRunId(run.id);
+    setIsPlaying(true);
+
+    stopPlayRef.current = playSequence(audioCtxRef, run.notes, {
+      instrument: playbackMode,
+      stepMs: 380,
+      onComplete: () => {
+        stopPlayRef.current = null;
+        setIsPlaying(false);
+        setPlayingRunId(null);
+      },
+    });
+  }
+
+  function handleUseCompareRun(run) {
+    stopPlayback();
+    setTonic(run.tonic);
+    setAutoDetectSa(run.autoDetectSa);
+    setRaagOverride(run.raag);
+    setSmoothingMs(run.smoothingMs);
+    setAutoSmoothing(run.autoSmoothing);
+    setNotes(run.notes);
+    setSelectedIdx(0);
+    setSongTitle(run.title);
+    const isManualRaag = run.raag && run.raag !== "Auto";
+    const thaatText = run.detectedThaat
+      ? isManualRaag
+        ? ` · ${run.detectedThaat} (Locked)`
+        : ` · ${run.detectedThaat} Thaat${run.thaatConfidence != null ? ` (${Math.round(run.thaatConfidence * 100)}%)` : ""}`
+      : "";
+    setSubtitleMeta(
+      `${run.autoDetectSa ? `Detected Tonic: ${run.tonic}` : `Manual Tonic: ${run.tonic}`}${thaatText} · ${run.notes.length} Swaras`
+    );
+    setIsCompareOpen(false);
+  }
+
+  async function processAudioBlob(blob, title = "Captured Recording", overrides = null, isNewCapture = true) {
     stopPlayback();
     setErrorMsg("");
     setLogs([]); // <-- fresh logs for each run
     setSmoothingSuggestion(null);
+
+    const effTonic = overrides ? overrides.tonic : tonic;
+    const effAutoDetectSa = overrides ? overrides.autoDetectSa : autoDetectSa;
+    const effRaag = overrides ? overrides.raag : raagOverride;
+    const effSmoothingMs = overrides ? overrides.smoothingMs : smoothingMs;
+    const effAutoSmoothing = overrides ? overrides.autoSmoothing : autoSmoothing;
+
+    setLastAudioBlob(blob);
+    setLastAudioTitle(title);
+
     addLog(`Start analyze: title="${title}", blob=${blob.size} bytes`);
     addLog(
-      `Params: tonic=${tonic}, autoDetectSa=${autoDetectSa}, raag=${raagOverride}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${smoothingMs}, autoSmoothing=${autoSmoothing}`
+      `Params: tonic=${effTonic}, autoDetectSa=${effAutoDetectSa}, raag=${effRaag}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${effSmoothingMs}, autoSmoothing=${effAutoSmoothing}`
     );
     setStatus("Analyzing");
     try {
       const result = await analyzeAudio(
         blob,
-        tonic,
+        effTonic,
         leadIsolation,
-        smoothingMs / 1000,
-        autoDetectSa,
+        effSmoothingMs / 1000,
+        effAutoDetectSa,
         isInstrumental,
-        autoSmoothing,
-        raagOverride
+        effAutoSmoothing,
+        effRaag
       );
-      const effectiveTonic = autoDetectSa ? result.sa_tonic || tonic : tonic;
-      if (autoDetectSa && result.sa_tonic) setTonic(result.sa_tonic);
+      const effectiveTonic = effAutoDetectSa ? result.sa_tonic || effTonic : effTonic;
+      if (effAutoDetectSa && result.sa_tonic) setTonic(result.sa_tonic);
+
+      const finalSmoothingMs =
+        result.debug?.suggested_smoothing_ms && effAutoSmoothing
+          ? result.debug.suggested_smoothing_ms
+          : effSmoothingMs;
 
       if (result.debug?.suggested_smoothing_ms) {
-        const suggested = result.debug.suggested_smoothing_ms;
         setSmoothingSuggestion({
-          ms: suggested,
+          ms: result.debug.suggested_smoothing_ms,
           reason: result.debug.smoothing_reason || "",
         });
-        if (autoSmoothing) {
-          setSmoothingMs(suggested);
+        if (effAutoSmoothing) {
+          setSmoothingMs(result.debug.suggested_smoothing_ms);
         }
       }
 
@@ -165,18 +232,32 @@ export default function App() {
 
       const thaatName = result.debug?.detected_thaat;
       const thaatConf = result.debug?.thaat_confidence;
-      const isManualRaag = raagOverride && raagOverride !== "Auto";
+      const isManualRaag = effRaag && effRaag !== "Auto";
       const thaatText = thaatName
         ? isManualRaag
           ? ` · ${thaatName} (Locked)`
           : ` · ${thaatName} Thaat${thaatConf != null ? ` (${Math.round(thaatConf * 100)}%)` : ""}`
         : "";
 
+      const runSnapshot = {
+        id: Date.now(),
+        title,
+        tonic: effectiveTonic,
+        autoDetectSa: effAutoDetectSa,
+        raag: effRaag,
+        detectedThaat: thaatName || "Chromatic",
+        thaatConfidence: thaatConf,
+        smoothingMs: finalSmoothingMs,
+        autoSmoothing: effAutoSmoothing,
+        notes: detected,
+      };
+      setAnalysisHistory((prev) => (isNewCapture ? [runSnapshot] : [runSnapshot, ...prev].slice(0, 3)));
+
       setNotes(detected);
       setSelectedIdx(0);
       setSongTitle(title);
       setSubtitleMeta(
-        `${autoDetectSa ? `Detected Tonic: ${effectiveTonic}` : `Manual Tonic: ${effectiveTonic}`}${thaatText} · ${detected.length} Swaras`
+        `${effAutoDetectSa ? `Detected Tonic: ${effectiveTonic}` : `Manual Tonic: ${effectiveTonic}`}${thaatText} · ${detected.length} Swaras`
       );
       setStatus("Ready");
     } catch (err) {
@@ -185,6 +266,17 @@ export default function App() {
       setStatus("Error");
       setErrorMsg(err.message || "Audio analysis failed. Check Cloud Run logs.");
     }
+  }
+
+  async function handleConfirmReanalyze(draft) {
+    setIsReanalyzeOpen(false);
+    if (!lastAudioBlob) return;
+    setTonic(draft.tonic);
+    setAutoDetectSa(draft.autoDetectSa);
+    setRaagOverride(draft.raag);
+    setSmoothingMs(draft.smoothingMs);
+    setAutoSmoothing(draft.autoSmoothing);
+    await processAudioBlob(lastAudioBlob, lastAudioTitle || "Captured Recording", draft, false);
   }
 
   async function startCapture() {
@@ -217,7 +309,7 @@ export default function App() {
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        await processAudioBlob(blob, sourceMode === "tab" ? "Browser Tab Capture" : "Live Mic Capture");
+        await processAudioBlob(blob, sourceMode === "tab" ? "Browser Tab Capture" : "Live Mic Capture", null, true);
       };
       mediaRecorderRef.current = recorder;
       recorder.start();
@@ -232,7 +324,7 @@ export default function App() {
   async function handleFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    await processAudioBlob(file, file.name.replace(/\.[^/.]+$/, ""));
+    await processAudioBlob(file, file.name.replace(/\.[^/.]+$/, ""), null, true);
     e.target.value = "";
   }
 
@@ -261,6 +353,10 @@ export default function App() {
     setNotes(demo.notes);
     setSelectedIdx(Math.min(2, demo.notes.length - 1));
     setSmoothingSuggestion(null);
+    setLastAudioBlob(null);
+    setLastAudioTitle("");
+    setAnalysisHistory([]);
+    setIsCompareOpen(false);
     setStatus("Ready");
   }
 
@@ -304,33 +400,67 @@ export default function App() {
             contourPath={contourPath}
             selectedIdx={selectedIdx}
           />
-          <SargamSheet
-            songTitle={songTitle}
-            subtitleMeta={subtitleMeta}
-            sheetView={sheetView}
-            setSheetView={setSheetView}
-            notes={notes}
-            phraseRows={phraseRows}
-            taalCycles={taalCycles}
-            hasRealTimestamps={hasRealTimestamps}
-            selectedIdx={selectedIdx}
-            script={script}
-            isPlaying={isPlaying}
-            onPlayNotes={handlePlayNotes}
-            onCopy={() => navigator.clipboard.writeText(notes.map((n) => formatSwara(n, script)).join("  "))}
-            onClear={() => {
-              stopPlayback();
-              setNotes([]);
-            }}
-            onDownloadPdf={handleDownloadPdf}
-            onSelectNote={handleSelectNote}
-            playbackMode={playbackMode}
-            setPlaybackMode={setPlaybackMode}
-          />
+          {isCompareOpen && analysisHistory.length >= 2 ? (
+            <CompareView
+              history={analysisHistory}
+              script={script}
+              onUseRun={handleUseCompareRun}
+              onPlayRun={handlePlayCompareRun}
+              playingRunId={playingRunId}
+              onClose={() => {
+                stopPlayback();
+                setIsCompareOpen(false);
+              }}
+            />
+          ) : (
+            <SargamSheet
+              songTitle={songTitle}
+              subtitleMeta={subtitleMeta}
+              sheetView={sheetView}
+              setSheetView={setSheetView}
+              notes={notes}
+              phraseRows={phraseRows}
+              taalCycles={taalCycles}
+              hasRealTimestamps={hasRealTimestamps}
+              selectedIdx={selectedIdx}
+              script={script}
+              isPlaying={isPlaying}
+              onPlayNotes={handlePlayNotes}
+              onCopy={() => navigator.clipboard.writeText(notes.map((n) => formatSwara(n, script)).join("  "))}
+              onClear={() => {
+                stopPlayback();
+                setNotes([]);
+              }}
+              onDownloadPdf={handleDownloadPdf}
+              onSelectNote={handleSelectNote}
+              playbackMode={playbackMode}
+              setPlaybackMode={setPlaybackMode}
+              hasAudio={Boolean(lastAudioBlob)}
+              onOpenReanalyze={() => setIsReanalyzeOpen(true)}
+              compareCount={analysisHistory.length}
+              onOpenCompare={() => {
+                stopPlayback();
+                setIsCompareOpen(true);
+              }}
+            />
+          )}
         </section>
       </main>
       <LogPanel logs={logs} onClear={() => setLogs([])} />
       <Footer />
+
+      <ReanalyzeModal
+        isOpen={isReanalyzeOpen}
+        onClose={() => setIsReanalyzeOpen(false)}
+        onAnalyze={handleConfirmReanalyze}
+        audioTitle={lastAudioTitle}
+        initialTonic={tonic}
+        initialAutoDetectSa={autoDetectSa}
+        initialRaag={raagOverride}
+        initialSmoothingMs={smoothingMs}
+        initialAutoSmoothing={autoSmoothing}
+        smoothingSuggestion={smoothingSuggestion}
+      />
 
       <AnalyzeProgressModal isOpen={status === "Analyzing"} />
 
