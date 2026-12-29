@@ -29,10 +29,12 @@ export default function App() {
 
   const [lastAudioBlob, setLastAudioBlob] = useState(null);
   const [lastAudioTitle, setLastAudioTitle] = useState("");
+  const [audioUrl, setAudioUrl] = useState(null);
   const [analysisHistory, setAnalysisHistory] = useState([]);
   const [isReanalyzeOpen, setIsReanalyzeOpen] = useState(false);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [playingRunId, setPlayingRunId] = useState(null);
+  const [isPlayingOriginal, setIsPlayingOriginal] = useState(false);
 
   const [songTitle, setSongTitle] = useState(DEMO_TRACKS[0].title);
   const [subtitleMeta, setSubtitleMeta] = useState("Likely Raga: Yaman · Kalyan Thaat");
@@ -52,11 +54,46 @@ export default function App() {
   const audioCtxRef = useRef(null);
   const stopPlayRef = useRef(null);
   const playTimerRef = useRef(null);
-  const [playbackMode, setPlaybackMode] = useState("sitar"); // "sitar" | "violin"
+  const origAudioRef = useRef(null);
+  const rafRef = useRef(null);
+  const [playbackMode, setPlaybackMode] = useState("sitar"); // "sitar" | "notes" | "original"
 
   const [logs, setLogs] = useState([]);
 
-  useEffect(() => () => stopPlayRef.current?.(), []);
+  useEffect(() => {
+    if (!lastAudioBlob) {
+      setAudioUrl(null);
+      if (playbackMode === "original") setPlaybackMode("sitar");
+      return;
+    }
+    const url = URL.createObjectURL(lastAudioBlob);
+    setAudioUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [lastAudioBlob]);
+
+  useEffect(() => {
+    if (!audioUrl) {
+      origAudioRef.current = null;
+      return;
+    }
+    const audio = new Audio(audioUrl);
+    origAudioRef.current = audio;
+    const handleEnded = () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setIsPlaying(false);
+      setIsPlayingOriginal(false);
+    };
+    audio.addEventListener("ended", handleEnded);
+    return () => {
+      audio.removeEventListener("ended", handleEnded);
+      audio.pause();
+    };
+  }, [audioUrl]);
+
+  useEffect(() => () => stopPlayback(), []);
 
   function addLog(msg) {
     const ts = new Date().toLocaleTimeString([], { hour12: false });
@@ -89,18 +126,74 @@ export default function App() {
       stopPlayRef.current();
       stopPlayRef.current = null;
     }
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (origAudioRef.current) {
+      origAudioRef.current.pause();
+      origAudioRef.current.currentTime = 0;
+    }
     setIsPlaying(false);
     setPlayingRunId(null);
+    setIsPlayingOriginal(false);
+  }
+
+  function startOriginalTraverse(startTimeSec = 0) {
+    const audio = origAudioRef.current;
+    if (!audio) return;
+    stopPlayback();
+    audio.currentTime = startTimeSec;
+    setIsPlaying(true);
+    setIsPlayingOriginal(true);
+
+    const tick = () => {
+      const t = audio.currentTime;
+      if (notes.length > 0 && hasRealTimestamps) {
+        let matchIdx = -1;
+        for (let i = 0; i < notes.length; i++) {
+          const n = notes[i];
+          const nStart = n.time || 0;
+          const nEnd = nStart + (n.duration || 0.35);
+          if (t >= nStart && t <= nEnd) {
+            matchIdx = i;
+            break;
+          }
+          if (t >= nStart) matchIdx = i;
+        }
+        if (matchIdx >= 0) {
+          setSelectedIdx((prev) => (prev === matchIdx ? prev : matchIdx));
+        }
+      }
+      if (!audio.paused && !audio.ended) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    audio.play().then(() => {
+      rafRef.current = requestAnimationFrame(tick);
+    }).catch((err) => {
+      console.error("Original audio playback failed:", err);
+      stopPlayback();
+    });
   }
 
   function handleSelectNote(idx, note) {
     setSelectedIdx(idx);
+    if (playbackMode === "original" && origAudioRef.current) {
+      startOriginalTraverse(note?.time || 0);
+      return;
+    }
     if (note?.hz > 0) playSingleTone(audioCtxRef, note.hz, 0.45, playbackMode);
   }
 
   function handlePlayNotes() {
     if (isPlaying) {
       stopPlayback();
+      return;
+    }
+    if (playbackMode === "original") {
+      startOriginalTraverse(0);
       return;
     }
     if (!notes.length) return;
@@ -117,6 +210,14 @@ export default function App() {
     });
   }
 
+  function handlePlayOriginalInCompare() {
+    if (isPlayingOriginal) {
+      stopPlayback();
+      return;
+    }
+    startOriginalTraverse(0);
+  }
+
   function handlePlayCompareRun(run) {
     if (playingRunId === run.id) {
       stopPlayback();
@@ -128,7 +229,7 @@ export default function App() {
     setIsPlaying(true);
 
     stopPlayRef.current = playSequence(audioCtxRef, run.notes, {
-      instrument: playbackMode,
+      instrument: playbackMode === "original" ? "sitar" : playbackMode,
       stepMs: 380,
       onComplete: () => {
         stopPlayRef.current = null;
@@ -407,6 +508,9 @@ export default function App() {
               onUseRun={handleUseCompareRun}
               onPlayRun={handlePlayCompareRun}
               playingRunId={playingRunId}
+              hasAudio={Boolean(lastAudioBlob)}
+              onPlayOriginal={handlePlayOriginalInCompare}
+              isPlayingOriginal={isPlayingOriginal}
               onClose={() => {
                 stopPlayback();
                 setIsCompareOpen(false);
@@ -434,7 +538,10 @@ export default function App() {
               onDownloadPdf={handleDownloadPdf}
               onSelectNote={handleSelectNote}
               playbackMode={playbackMode}
-              setPlaybackMode={setPlaybackMode}
+              setPlaybackMode={(mode) => {
+                stopPlayback();
+                setPlaybackMode(mode);
+              }}
               hasAudio={Boolean(lastAudioBlob)}
               onOpenReanalyze={() => setIsReanalyzeOpen(true)}
               compareCount={analysisHistory.length}

@@ -29,6 +29,9 @@ export default function CompareView({
   onUseRun,
   onPlayRun,
   playingRunId,
+  hasAudio,
+  onPlayOriginal,
+  isPlayingOriginal,
   onClose,
 }) {
   const [leftId, setLeftId] = useState(history[0]?.id);
@@ -77,20 +80,35 @@ export default function CompareView({
 
   return (
     <div className="bg-[#13161c] border border-[#222733] rounded-xl p-4 flex flex-col gap-4">
-      <div className="flex items-center justify-between border-b border-[#222733] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222733] pb-3">
         <div>
           <h2 className="text-sm font-semibold text-gray-100">Compare Analyses</h2>
           <p className="text-[11px] text-gray-400">
             Amber chips highlight notes that differ from the opposite column in the same time window.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#181c24] border border-[#252b38] text-gray-300 hover:border-gray-500 transition"
-        >
-          Back to Sheet
-        </button>
+        <div className="flex items-center gap-2">
+          {hasAudio && (
+            <button
+              type="button"
+              onClick={onPlayOriginal}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                isPlayingOriginal
+                  ? "bg-red-500/20 border-red-500/50 text-red-300 hover:bg-red-500/30"
+                  : "bg-sky-500/15 border-sky-500/50 text-sky-300 hover:bg-sky-500/25"
+              }`}
+            >
+              {isPlayingOriginal ? "■ Stop Original" : "▶ Play Original"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#181c24] border border-[#252b38] text-gray-300 hover:border-gray-500 transition"
+          >
+            Back to Sheet
+          </button>
+        </div>
       </div>
 
       {/* Column headers */}

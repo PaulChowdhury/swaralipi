@@ -72,7 +72,7 @@ export default function SargamSheet({
 
           <button
             onClick={onPlayNotes}
-            disabled={!notes.length}
+            disabled={!notes.length && playbackMode !== "original"}
             className={`px-3 py-1.5 rounded-md border text-xs font-semibold transition flex items-center gap-1.5 ${
               isPlaying
                 ? "bg-red-500/20 border-red-500/50 text-red-300 hover:bg-red-500/30"
@@ -104,6 +104,19 @@ export default function SargamSheet({
             >
               Notes
             </button>
+            {hasAudio && (
+              <button
+                type="button"
+                onClick={() => setPlaybackMode("original")}
+                className={`px-2.5 py-1 rounded-md transition ${
+                  playbackMode === "original"
+                    ? "bg-sky-500/20 text-sky-300 font-medium"
+                    : "text-gray-400 hover:text-gray-200"
+                }`}
+              >
+                Original
+              </button>
+            )}
           </div>
           {hasAudio && (
             <button
