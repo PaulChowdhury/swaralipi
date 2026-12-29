@@ -43,6 +43,7 @@ async def analyze(
     auto_smoothing: str = Form("false"),
     is_instrumental: str = Form("false"),
     raag_override: str = Form("Auto"),
+    confidence_threshold: float = Form(0.45),
 ):
     suffix = os.path.splitext(file.filename or "audio.webm")[1] or ".webm"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
@@ -64,6 +65,7 @@ async def analyze(
             auto_smoothing=auto_smooth,
             is_instrumental=instrumental,
             raag_override=raag,
+            confidence_threshold=confidence_threshold,
         )
         return {"sa_tonic": detected_tonic, "count": len(notes), "notes": notes, "debug": debug}
     finally:

@@ -25,6 +25,7 @@ export default function App() {
   const [isInstrumental, setIsInstrumental] = useState(false);
   const [smoothingMs, setSmoothingMs] = useState(60);
   const [autoSmoothing, setAutoSmoothing] = useState(true);
+  const [confidenceThreshold, setConfidenceThreshold] = useState(0.45);
   const [smoothingSuggestion, setSmoothingSuggestion] = useState(null);
 
   const [lastAudioBlob, setLastAudioBlob] = useState(null);
@@ -246,6 +247,7 @@ export default function App() {
     setRaagOverride(run.raag);
     setSmoothingMs(run.smoothingMs);
     setAutoSmoothing(run.autoSmoothing);
+    if (run.confidenceThreshold != null) setConfidenceThreshold(run.confidenceThreshold);
     setNotes(run.notes);
     setSelectedIdx(0);
     setSongTitle(run.title);
@@ -272,13 +274,14 @@ export default function App() {
     const effRaag = overrides ? overrides.raag : raagOverride;
     const effSmoothingMs = overrides ? overrides.smoothingMs : smoothingMs;
     const effAutoSmoothing = overrides ? overrides.autoSmoothing : autoSmoothing;
+    const effConfidence = overrides?.confidenceThreshold ?? confidenceThreshold;
 
     setLastAudioBlob(blob);
     setLastAudioTitle(title);
 
     addLog(`Start analyze: title="${title}", blob=${blob.size} bytes`);
     addLog(
-      `Params: tonic=${effTonic}, autoDetectSa=${effAutoDetectSa}, raag=${effRaag}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${effSmoothingMs}, autoSmoothing=${effAutoSmoothing}`
+      `Params: tonic=${effTonic}, autoDetectSa=${effAutoDetectSa}, raag=${effRaag}, hpss=${leadIsolation}, instrumental=${isInstrumental}, smoothingMs=${effSmoothingMs}, autoSmoothing=${effAutoSmoothing}, conf=${effConfidence}`
     );
     setStatus("Analyzing");
     try {
@@ -290,7 +293,8 @@ export default function App() {
         effAutoDetectSa,
         isInstrumental,
         effAutoSmoothing,
-        effRaag
+        effRaag,
+        effConfidence
       );
       const effectiveTonic = effAutoDetectSa ? result.sa_tonic || effTonic : effTonic;
       if (effAutoDetectSa && result.sa_tonic) setTonic(result.sa_tonic);
@@ -350,6 +354,7 @@ export default function App() {
         thaatConfidence: thaatConf,
         smoothingMs: finalSmoothingMs,
         autoSmoothing: effAutoSmoothing,
+        confidenceThreshold: effConfidence,
         notes: detected,
       };
       setAnalysisHistory((prev) => (isNewCapture ? [runSnapshot] : [runSnapshot, ...prev].slice(0, 3)));
@@ -377,6 +382,7 @@ export default function App() {
     setRaagOverride(draft.raag);
     setSmoothingMs(draft.smoothingMs);
     setAutoSmoothing(draft.autoSmoothing);
+    setConfidenceThreshold(draft.confidenceThreshold);
     await processAudioBlob(lastAudioBlob, lastAudioTitle || "Captured Recording", draft, false);
   }
 
@@ -566,6 +572,7 @@ export default function App() {
         initialRaag={raagOverride}
         initialSmoothingMs={smoothingMs}
         initialAutoSmoothing={autoSmoothing}
+        initialConfidenceThreshold={confidenceThreshold}
         smoothingSuggestion={smoothingSuggestion}
       />
 

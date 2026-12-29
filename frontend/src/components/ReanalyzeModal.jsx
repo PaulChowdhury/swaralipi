@@ -19,6 +19,12 @@ const RAAG_OPTIONS = [
   "Chromatic",
 ];
 
+const SENSITIVITY_OPTIONS = [
+  { label: "Low", value: 0.55, hint: "Stricter, fewer false blips" },
+  { label: "Normal", value: 0.45, hint: "Balanced default" },
+  { label: "High", value: 0.30, hint: "Catches softer meends & decays" },
+];
+
 export default function ReanalyzeModal({
   isOpen,
   onClose,
@@ -29,6 +35,7 @@ export default function ReanalyzeModal({
   initialRaag,
   initialSmoothingMs,
   initialAutoSmoothing,
+  initialConfidenceThreshold = 0.45,
   smoothingSuggestion,
 }) {
   const [tonic, setTonic] = useState(initialTonic);
@@ -36,6 +43,7 @@ export default function ReanalyzeModal({
   const [raag, setRaag] = useState(initialRaag);
   const [smoothingMs, setSmoothingMs] = useState(initialSmoothingMs);
   const [autoSmoothing, setAutoSmoothing] = useState(initialAutoSmoothing);
+  const [confidenceThreshold, setConfidenceThreshold] = useState(initialConfidenceThreshold);
 
   useEffect(() => {
     if (isOpen) {
@@ -44,6 +52,7 @@ export default function ReanalyzeModal({
       setRaag(initialRaag);
       setSmoothingMs(initialSmoothingMs);
       setAutoSmoothing(initialAutoSmoothing);
+      setConfidenceThreshold(initialConfidenceThreshold);
     }
   }, [
     isOpen,
@@ -52,13 +61,21 @@ export default function ReanalyzeModal({
     initialRaag,
     initialSmoothingMs,
     initialAutoSmoothing,
+    initialConfidenceThreshold,
   ]);
 
   if (!isOpen) return null;
 
   function handleSubmit(e) {
     e.preventDefault();
-    onAnalyze({ tonic, autoDetectSa, raag, smoothingMs, autoSmoothing });
+    onAnalyze({
+      tonic,
+      autoDetectSa,
+      raag,
+      smoothingMs,
+      autoSmoothing,
+      confidenceThreshold,
+    });
   }
 
   return (
@@ -120,6 +137,36 @@ export default function ReanalyzeModal({
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Sensitivity */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[11px] text-gray-400">Pitch Sensitivity</label>
+              <span className="text-[10px] text-gray-500">
+                {SENSITIVITY_OPTIONS.find((o) => Math.abs(o.value - confidenceThreshold) < 0.01)?.hint ||
+                  `Threshold: ${confidenceThreshold}`}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 bg-[#0f1217] border border-[#252b38] rounded-lg p-1">
+              {SENSITIVITY_OPTIONS.map((opt) => {
+                const active = Math.abs(opt.value - confidenceThreshold) < 0.01;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setConfidenceThreshold(opt.value)}
+                    className={`py-1.5 rounded-md text-xs font-medium transition ${
+                      active
+                        ? "bg-amber-500/20 text-amber-300 border border-amber-500/50"
+                        : "text-gray-400 hover:text-gray-200 border border-transparent"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Note Smoothing */}
