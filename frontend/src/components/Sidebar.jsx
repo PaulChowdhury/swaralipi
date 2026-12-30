@@ -22,6 +22,7 @@ const RAAG_OPTIONS = [
 export default function Sidebar({
   sourceMode,
   setSourceMode,
+  canCaptureTab = true,
   isRecording,
   onStartCapture,
   fileInputRef,
@@ -60,28 +61,52 @@ export default function Sidebar({
             { id: "tab", label: "Tab" },
             { id: "mic", label: "Live Mic" },
             { id: "upload", label: "Upload" },
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setSourceMode(item.id)}
-              className={`py-2.5 rounded-lg border text-xs font-medium transition ${
-                sourceMode === item.id
-                  ? "bg-[#221d12] border-amber-500/60 text-amber-400"
-                  : "bg-[#181c24] border-[#252b38] text-gray-400 hover:text-gray-200"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          ].map((item) => {
+            const disabled = item.id === "tab" && !canCaptureTab;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={disabled}
+                onClick={() => !disabled && setSourceMode(item.id)}
+                title={disabled ? "Tab capture is only available on desktop Chrome" : undefined}
+                className={`py-2.5 rounded-lg border text-xs font-medium transition ${
+                  disabled
+                    ? "bg-[#13161c] border-[#1f2430] text-gray-600 opacity-50 cursor-not-allowed"
+                    : sourceMode === item.id
+                      ? "bg-[#221d12] border-amber-500/60 text-amber-400"
+                      : "bg-[#181c24] border-[#252b38] text-gray-400 hover:text-gray-200"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="text-[11px] text-gray-400 bg-[#0f1217] border border-[#1f2430] rounded-lg p-2.5 leading-relaxed">
           {sourceMode === "tab" &&
             "Capture digital audio directly from Spotify Web or YouTube in Chrome via tab sharing."}
-          {sourceMode === "mic" &&
-            "Record live acoustic sitar or vocals directly through your microphone."}
-          {sourceMode === "upload" &&
-            "Upload an MP3, WAV, or M4A recording for automatic swara transcription."}
+          {sourceMode === "mic" && (
+            <>
+              Record live acoustic sitar or vocals directly through your microphone.
+              {!canCaptureTab && (
+                <span className="block mt-1 text-[10px] text-amber-400/80">
+                  Tab capture is desktop-only — play YouTube/Spotify on another device and listen via Live Mic.
+                </span>
+              )}
+            </>
+          )}
+          {sourceMode === "upload" && (
+            <>
+              Upload an MP3, WAV, or M4A recording for automatic swara transcription.
+              {!canCaptureTab && (
+                <span className="block mt-1 text-[10px] text-amber-400/80">
+                  Tab capture is desktop-only.
+                </span>
+              )}
+            </>
+          )}
         </div>
 
         <input ref={fileInputRef} type="file" accept="audio/*" onChange={onFileChange} className="hidden" />

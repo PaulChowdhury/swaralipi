@@ -14,8 +14,15 @@ import ReanalyzeModal from "./components/ReanalyzeModal";
 import CompareView from "./components/CompareView";
 import { playSingleTone, playSequence } from "./utils/audioPlayer";
 
+function detectCanCaptureTab() {
+  if (typeof navigator === "undefined") return true;
+  const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+  return Boolean(navigator.mediaDevices?.getDisplayMedia && !isMobile);
+}
+
 export default function App() {
-  const [sourceMode, setSourceMode] = useState("tab");
+  const canCaptureTab = useMemo(() => detectCanCaptureTab(), []);
+  const [sourceMode, setSourceMode] = useState(() => (detectCanCaptureTab() ? "tab" : "mic"));
   const [script, setScript] = useState("roman");
   const [sheetView, setSheetView] = useState("phrase");
   const [tonic, setTonic] = useState("C#");
@@ -401,7 +408,13 @@ export default function App() {
       const stream =
         sourceMode === "tab"
           ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
-          : await navigator.mediaDevices.getUserMedia({ audio: true });
+          : await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false,
+              },
+            });
 
       const audioTracks = stream.getAudioTracks();
       if (!audioTracks.length) {
@@ -415,7 +428,7 @@ export default function App() {
       recorder.ondataavailable = (e) => e.data.size > 0 && chunksRef.current.push(e.data);
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         await processAudioBlob(blob, sourceMode === "tab" ? "Browser Tab Capture" : "Live Mic Capture", null, true);
       };
       mediaRecorderRef.current = recorder;
@@ -475,6 +488,7 @@ export default function App() {
         <Sidebar
           sourceMode={sourceMode}
           setSourceMode={setSourceMode}
+          canCaptureTab={canCaptureTab}
           isRecording={isRecording}
           onStartCapture={startCapture}
           fileInputRef={fileInputRef}
