@@ -41,6 +41,8 @@ export default function App() {
   const [analysisHistory, setAnalysisHistory] = useState([]);
   const [isReanalyzeOpen, setIsReanalyzeOpen] = useState(false);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [showMobileLogs, setShowMobileLogs] = useState(false);
   const [playingRunId, setPlayingRunId] = useState(null);
   const [isPlayingOriginal, setIsPlayingOriginal] = useState(false);
 
@@ -273,7 +275,7 @@ export default function App() {
   async function processAudioBlob(blob, title = "Captured Recording", overrides = null, isNewCapture = true) {
     stopPlayback();
     setErrorMsg("");
-    setLogs([]); // <-- fresh logs for each run
+    setLogs([]);
     setSmoothingSuggestion(null);
 
     const effTonic = overrides ? overrides.tonic : tonic;
@@ -477,42 +479,54 @@ export default function App() {
     setLastAudioTitle("");
     setAnalysisHistory([]);
     setIsCompareOpen(false);
+    setIsSettingsOpen(false);
     setStatus("Ready");
   }
 
+  const sidebarProps = {
+    sourceMode,
+    setSourceMode,
+    canCaptureTab,
+    isRecording,
+    onStartCapture: startCapture,
+    fileInputRef,
+    onFileChange: handleFileChange,
+    tonic,
+    setTonic,
+    autoDetectSa,
+    setAutoDetectSa,
+    raagOverride,
+    setRaagOverride,
+    leadIsolation,
+    setLeadIsolation,
+    isInstrumental,
+    setIsInstrumental,
+    smoothingMs,
+    setSmoothingMs,
+    autoSmoothing,
+    setAutoSmoothing,
+    smoothingSuggestion,
+    songTitle,
+    onLoadDemo: handleLoadDemo,
+  };
+
   return (
     <div className="min-h-screen bg-[#0b0d11] text-gray-100 flex flex-col">
-      <Header script={script} setScript={setScript} status={status} onDownloadPdf={handleDownloadPdf} />
+      <Header
+        script={script}
+        setScript={setScript}
+        status={status}
+        onDownloadPdf={handleDownloadPdf}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+      />
 
-      <main className="flex-1 p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-[1600px] w-full mx-auto">
-        <Sidebar
-          sourceMode={sourceMode}
-          setSourceMode={setSourceMode}
-          canCaptureTab={canCaptureTab}
-          isRecording={isRecording}
-          onStartCapture={startCapture}
-          fileInputRef={fileInputRef}
-          onFileChange={handleFileChange}
-          tonic={tonic}
-          setTonic={setTonic}
-          autoDetectSa={autoDetectSa}
-          setAutoDetectSa={setAutoDetectSa}
-          raagOverride={raagOverride}
-          setRaagOverride={setRaagOverride}
-          leadIsolation={leadIsolation}
-          setLeadIsolation={setLeadIsolation}
-          isInstrumental={isInstrumental}
-          setIsInstrumental={setIsInstrumental}
-          smoothingMs={smoothingMs}
-          setSmoothingMs={setSmoothingMs}
-          autoSmoothing={autoSmoothing}
-          setAutoSmoothing={setAutoSmoothing}
-          smoothingSuggestion={smoothingSuggestion}
-          songTitle={songTitle}
-          onLoadDemo={handleLoadDemo}
-        />
+      <main className="flex-1 p-3.5 pb-24 lg:p-5 lg:pb-5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-5 max-w-[1600px] w-full mx-auto">
+        {/* Desktop Sidebar */}
+        <div className="hidden lg:contents">
+          <Sidebar {...sidebarProps} />
+        </div>
 
-        <section className="lg:col-span-9 flex flex-col gap-5">
+        <section className="lg:col-span-9 flex flex-col gap-3.5 lg:gap-5">
           <ActiveSwaraCard
             activeNote={activeNote}
             script={script}
@@ -573,8 +587,105 @@ export default function App() {
           )}
         </section>
       </main>
-      <LogPanel logs={logs} onClear={() => setLogs([])} />
-      <Footer />
+
+      {/* Logs: always visible on desktop, opt-in via Settings drawer on mobile */}
+      <div className={showMobileLogs ? "block pb-20 lg:pb-0" : "hidden lg:block"}>
+        <LogPanel logs={logs} onClear={() => setLogs([])} />
+      </div>
+
+      <div className="hidden lg:block">
+        <Footer />
+      </div>
+
+      {/* Fixed Mobile Bottom Action Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0e1117]/95 backdrop-blur border-t border-[#1f2430] px-3 py-2.5 flex items-center gap-2">
+        {isRecording ? (
+          <button
+            type="button"
+            onClick={startCapture}
+            className="w-full py-2.5 rounded-lg bg-red-500 hover:bg-red-400 text-white text-sm font-semibold transition"
+          >
+            ■ Stop &amp; Analyze
+          </button>
+        ) : (
+          <>
+            <div className="flex rounded-lg bg-[#161a23] border border-[#252b38] p-0.5 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setSourceMode("mic")}
+                className={`px-2.5 py-1.5 rounded-md font-medium transition ${
+                  sourceMode === "mic" ? "bg-[#221d12] text-amber-400" : "text-gray-400"
+                }`}
+              >
+                Mic
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceMode("upload")}
+                className={`px-2.5 py-1.5 rounded-md font-medium transition ${
+                  sourceMode === "upload" ? "bg-[#221d12] text-amber-400" : "text-gray-400"
+                }`}
+              >
+                Upload
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsInstrumental((v) => !v)}
+              className={`px-2.5 py-2 rounded-lg border text-xs font-semibold shrink-0 transition ${
+                isInstrumental
+                  ? "bg-amber-500/20 border-amber-500 text-amber-300"
+                  : "bg-[#161a23] border-[#252b38] text-gray-400"
+              }`}
+            >
+              Inst
+            </button>
+
+            <button
+              type="button"
+              onClick={startCapture}
+              className="flex-1 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#071510] text-sm font-semibold transition"
+            >
+              {sourceMode === "upload" ? "↑ Choose File" : "● Listen"}
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Mobile Slide-Up Settings Drawer */}
+      {isSettingsOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/70 backdrop-blur-sm">
+          <div className="max-h-[85vh] bg-[#0e1117] border-t border-[#222733] rounded-t-2xl flex flex-col overflow-hidden">
+            <div className="pt-2.5 pb-2 px-4 border-b border-[#1f2430] flex flex-col gap-1.5">
+              <div className="w-10 h-1 rounded-full bg-[#2a303d] mx-auto" />
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-gray-100">Settings &amp; Demo Tracks</h2>
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(false)}
+                  className="w-7 h-7 rounded-md bg-[#181c24] border border-[#252b38] text-gray-300 text-xs flex items-center justify-center"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <div className="overflow-y-auto p-3.5 flex flex-col gap-3">
+              <Sidebar {...sidebarProps} />
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileLogs((v) => !v);
+                  setIsSettingsOpen(false);
+                }}
+                className="w-full py-2.5 rounded-lg bg-[#161a23] border border-[#252b38] text-xs text-gray-300 font-medium"
+              >
+                {showMobileLogs ? "Hide Debug Logs" : "View Debug Logs"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ReanalyzeModal
         isOpen={isReanalyzeOpen}

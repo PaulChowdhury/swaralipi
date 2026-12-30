@@ -11,27 +11,32 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
   const labelX = activePoint ? Math.max(24, Math.min(736, activePoint.x)) : 0;
 
   return (
-    <div className="bg-[#13161c] border border-[#222733] rounded-xl p-5 flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-xl bg-[#0d1f19] border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-2xl font-bold">
+    <div className="sticky top-[53px] z-20 lg:static bg-[#13161c]/95 backdrop-blur lg:bg-[#13161c] border border-[#222733] rounded-xl px-3.5 py-2.5 lg:p-5 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3 lg:gap-4">
+        <div className="flex items-center gap-3 lg:gap-4 min-w-0">
+          <div className="w-10 h-10 lg:w-16 lg:h-16 rounded-lg lg:rounded-xl bg-[#0d1f19] border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-lg lg:text-2xl font-bold shrink-0">
             {activeLabel}
           </div>
-          <div>
-            <div className="text-[11px] uppercase tracking-wider text-gray-400 font-medium">
+          <div className="min-w-0">
+            <div className="text-[10px] lg:text-[11px] uppercase tracking-wider text-gray-400 font-medium truncate">
               {FULL_NAME_MAP[activeNote.swara?.replace(/[.']/g, "")] || "SWARA"}{" "}
               <span className="text-gray-500 ml-1">
-                {activeNote.octave > 0 ? "Taar (High)" : activeNote.octave < 0 ? "Mandra (Low)" : "Madhya (Mid)"}
+                {activeNote.octave > 0 ? "Taar" : activeNote.octave < 0 ? "Mandra" : "Madhya"}
+                <span className="hidden lg:inline">
+                  {activeNote.octave > 0 ? " (High)" : activeNote.octave < 0 ? " (Low)" : " (Mid)"}
+                </span>
               </span>
             </div>
-            <div className="text-2xl font-bold tracking-tight mt-0.5">
-              {Number(activeNote.hz || 0).toFixed(1)}{" "}
-              <span className="text-sm font-normal text-gray-400">Hz</span>{" "}
-              <span className="text-xs font-medium text-emerald-400 ml-2">
-                {activeNote.cents >= 0 ? `+${activeNote.cents}` : activeNote.cents} cents
+            <div className="text-base lg:text-2xl font-bold tracking-tight leading-tight lg:mt-0.5 flex items-baseline gap-1.5">
+              <span>
+                {Number(activeNote.hz || 0).toFixed(1)}{" "}
+                <span className="text-[11px] lg:text-sm font-normal text-gray-400">Hz</span>
+              </span>
+              <span className="text-[11px] lg:text-xs font-medium text-emerald-400">
+                {activeNote.cents >= 0 ? `+${activeNote.cents}` : activeNote.cents}¢
               </span>
             </div>
-            <div className="mt-2 w-44 relative h-1 bg-[#252b38] rounded-full">
+            <div className="hidden lg:block mt-2 w-44 relative h-1 bg-[#252b38] rounded-full">
               <div
                 className="w-2.5 h-2.5 rounded-full bg-amber-400 absolute top-1/2 -translate-y-1/2 -translate-x-1/2 transition-all duration-150"
                 style={{ left: `${centsOffsetPct}%` }}
@@ -40,9 +45,9 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
           </div>
         </div>
 
-        <div className="text-right">
+        <div className="text-right shrink-0">
           <span
-            className={`text-[11px] uppercase tracking-widest border px-2.5 py-1 rounded-md ${
+            className={`text-[10px] lg:text-[11px] uppercase tracking-widest border px-2 lg:px-2.5 py-0.5 lg:py-1 rounded-md ${
               isPlaying
                 ? "text-amber-300 border-amber-500/40 bg-amber-500/10"
                 : isRecording
@@ -55,7 +60,8 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
         </div>
       </div>
 
-      <div className="bg-[#0e1116] border border-[#1f2430] rounded-lg p-3">
+      {/* Pitch contour graph — desktop only so mobile stays sheet-first */}
+      <div className="hidden lg:block bg-[#0e1116] border border-[#1f2430] rounded-lg p-3">
         <div className="flex items-center justify-between text-[11px] text-gray-400 mb-2">
           <span>Real-Time Pitch Contour (Meend / Glides)</span>
           <div className="flex items-center gap-3">
@@ -87,7 +93,6 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
               />
             ))}
 
-            {/* Subtle shaded progress overlay up to the playhead */}
             {activePoint && isPlaying && (
               <rect
                 x="0"
@@ -99,12 +104,10 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
               />
             )}
 
-            {/* Pitch contour line */}
             {contourPath?.d && (
               <path d={contourPath.d} fill="none" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
             )}
 
-            {/* Vertical playhead line synced to selectedIdx */}
             {activePoint && (
               <g className="transition-transform duration-200 ease-out">
                 <line
@@ -117,7 +120,6 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
                   strokeDasharray={isPlaying ? undefined : "4 3"}
                 />
 
-                {/* Pulsing outer ring while playing */}
                 {isPlaying && (
                   <circle
                     cx={activePoint.x}
@@ -129,7 +131,6 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
                   />
                 )}
 
-                {/* Active note dot */}
                 <circle
                   cx={activePoint.x}
                   cy={activePoint.y}
@@ -139,7 +140,6 @@ export default function ActiveSwaraCard({ activeNote, script, isPlaying, isRecor
                   strokeWidth="2"
                 />
 
-                {/* Floating swara pill label above the playhead */}
                 <g transform={`translate(${labelX}, 2)`}>
                   <rect x="-18" y="-12" width="36" height="18" rx="4" fill="#f59e0b" />
                   <text

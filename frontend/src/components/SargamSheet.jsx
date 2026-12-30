@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { TAAL_CONFIG } from "../constants/music";
 import { formatSwara, formatTimeMMSS } from "../utils/notation";
 
@@ -11,7 +11,6 @@ function getOctaveAccent(octave) {
 function getDurationPx(note, hasRealTimestamps) {
   if (!hasRealTimestamps) return 56;
   const dur = Number(note.duration ?? 0.35);
-  // Scale linearly: 0.2s -> ~56px, 0.5s -> ~86px, 1.0s -> ~136px, capped at 220px
   return Math.max(52, Math.min(220, Math.round(36 + dur * 100)));
 }
 
@@ -39,37 +38,55 @@ export default function SargamSheet({
   compareCount = 0,
   onOpenCompare,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
-    <div className="bg-[#13161c] border border-[#222733] rounded-xl p-5 flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-gray-100">{songTitle}</h3>
-          <p className="text-xs text-gray-400 mt-0.5">
+    <div className="bg-[#13161c] border border-[#222733] rounded-xl p-3.5 lg:p-5 flex flex-col gap-3.5 lg:gap-4">
+      <div className="flex flex-wrap items-start lg:items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm lg:text-base font-semibold text-gray-100 truncate">{songTitle}</h3>
+          <p className="text-[11px] lg:text-xs text-gray-400 mt-0.5 truncate">
             <span className="text-amber-400">{subtitleMeta}</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-md bg-[#0f1217] border border-[#252b38] p-0.5 text-[11px] font-medium">
-            {[
-              { id: "phrase", label: "Phrase" },
-              { id: "teentaal", label: "Teentaal" },
-              { id: "keherwa", label: "Keherwa" },
-              { id: "dadra", label: "Dadra" },
-            ].map((v) => (
-              <button
-                key={v.id}
-                onClick={() => setSheetView(v.id)}
-                className={`px-2.5 py-1 rounded transition ${
-                  sheetView === v.id
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                    : "text-gray-400 hover:text-gray-200 border border-transparent"
-                }`}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
 
+        {/* Mobile overflow menu for Copy / Clear */}
+        <div className="relative lg:hidden shrink-0">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="More sheet actions"
+            className="w-8 h-8 rounded-md bg-[#1b202b] border border-[#2a3140] text-gray-300 flex items-center justify-center text-sm"
+          >
+            ⋯
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 mt-1.5 w-36 bg-[#181c24] border border-[#2a3140] rounded-lg shadow-xl z-20 overflow-hidden text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  onCopy();
+                  setMenuOpen(false);
+                }}
+                className="w-full text-left px-3 py-2 text-gray-200 hover:bg-[#222733]"
+              >
+                Copy Swaras
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClear();
+                  setMenuOpen(false);
+                }}
+                className="w-full text-left px-3 py-2 text-red-300 hover:bg-[#222733]"
+              >
+                Clear Sheet
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
           <button
             onClick={onPlayNotes}
             disabled={!notes.length && playbackMode !== "original"}
@@ -122,46 +139,70 @@ export default function SargamSheet({
             <button
               type="button"
               onClick={onOpenReanalyze}
-              className="px-3 py-1.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-xs text-amber-300 font-semibold transition"
+              className="px-2.5 lg:px-3 py-1.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-xs text-amber-300 font-semibold transition"
             >
-              ↻ Reanalyze
+              ↻ <span className="hidden sm:inline">Reanalyze</span>
             </button>
           )}
           {compareCount >= 2 && (
             <button
               type="button"
               onClick={onOpenCompare}
-              className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200 font-medium transition"
+              className="px-2.5 lg:px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200 font-medium transition"
             >
               Compare ({compareCount})
             </button>
           )}
           <button
             onClick={onCopy}
-            className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"
+            className="hidden lg:inline-flex px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"
           >
             Copy
           </button>
           <button
             onClick={onClear}
-            className="px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"
+            className="hidden lg:inline-flex px-3 py-1.5 rounded-md bg-[#1b202b] hover:bg-[#252c3b] border border-[#2a3140] text-xs text-gray-200"
           >
             Clear
           </button>
           <button
             onClick={onDownloadPdf}
-            className="px-3 py-1.5 rounded-md bg-[#2a2214] hover:bg-amber-500 hover:text-[#0b0d11] border border-amber-500/50 text-xs text-amber-400 font-medium transition"
+            className="px-2.5 lg:px-3 py-1.5 rounded-md bg-[#2a2214] hover:bg-amber-500 hover:text-[#0b0d11] border border-amber-500/50 text-xs text-amber-400 font-medium transition"
           >
-            ↓ Export PDF
+            ↓ <span className="hidden sm:inline">Export </span>PDF
           </button>
+        </div>
+      </div>
+
+      {/* Scrollable view tabs */}
+      <div className="overflow-x-auto -mx-1 px-1">
+        <div className="inline-flex rounded-md bg-[#0f1217] border border-[#252b38] p-0.5 text-[11px] font-medium whitespace-nowrap">
+          {[
+            { id: "phrase", label: "Phrase" },
+            { id: "teentaal", label: "Teentaal" },
+            { id: "keherwa", label: "Keherwa" },
+            { id: "dadra", label: "Dadra" },
+          ].map((v) => (
+            <button
+              key={v.id}
+              onClick={() => setSheetView(v.id)}
+              className={`px-2.5 py-1 rounded transition ${
+                sheetView === v.id
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                  : "text-gray-400 hover:text-gray-200 border border-transparent"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {sheetView === "phrase" && (
         <div className="flex flex-col gap-2.5">
           {phraseRows.map((row, rIdx) => (
-            <div key={row.startIdx} className="flex items-center gap-3">
-              <span className="text-[11px] font-mono text-gray-500 w-10 shrink-0">
+            <div key={row.startIdx} className="flex items-start lg:items-center gap-2 lg:gap-3">
+              <span className="text-[10px] lg:text-[11px] font-mono text-gray-500 w-9 lg:w-10 shrink-0 pt-3 lg:pt-0">
                 {hasRealTimestamps ? formatTimeMMSS(row.time) : `P${rIdx + 1}`}
               </span>
               <div className="flex flex-wrap gap-1.5 flex-1">
@@ -178,7 +219,7 @@ export default function SargamSheet({
                       onClick={() => onSelectNote(idx, n)}
                       style={{ width: `${widthPx}px` }}
                       title={`${formatSwara(n, script)} · ${n.hz ? `${n.hz} Hz` : ""}${durLabel ? ` · ${durLabel}` : ""}`}
-                      className={`relative overflow-hidden h-12 rounded-lg border text-sm font-semibold transition flex flex-col items-center justify-center shrink-0 ${
+                      className={`relative overflow-hidden h-11 lg:h-12 rounded-lg border text-sm font-semibold transition flex flex-col items-center justify-center shrink-0 ${
                         isSelected
                           ? "bg-[#251f11] border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
                           : "bg-[#181c24] border-[#262c3a] text-gray-100 hover:border-gray-500"
@@ -282,17 +323,17 @@ export default function SargamSheet({
 
       {!notes.length && (
         <div className="text-center py-8 text-xs text-gray-500">
-          No swaras yet. Capture a browser tab, upload an audio file, or pick a demo track.
+          No swaras yet. Use Live Mic, upload an audio file, or pick a demo track in Settings.
         </div>
       )}
 
       <div className="text-[11px] text-gray-500 border-t border-[#1f2430] pt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>
-          <span className="text-gray-300">re ga dha ni</span> = Komal (Flat)
+          <span className="text-gray-300">re ga dha ni</span> = Komal
         </span>
         <span>·</span>
         <span>
-          <span className="text-amber-400">Ma&apos;</span> = Tivra (Sharp)
+          <span className="text-amber-400">Ma&apos;</span> = Tivra
         </span>
         <span>·</span>
         <span className="inline-flex items-center gap-1">
